@@ -17,24 +17,25 @@ type Producto = {
 export default function Home() {
     const [productos, setProductos] = useState<Producto[]>([]);
     const [error, setError] = useState("");
+    const [cargando, setCargando] = useState(true);
     const [busqueda, setBusqueda] = useState("");
 
     useEffect(() => {
         const parametros = new URLSearchParams(window.location.search);
         setBusqueda(parametros.get("buscar") || "");
 
-        fetch("http://localhost:3001/productos")
+        fetch("/api/catalogo", { cache: "no-store" })
             .then((respuesta) => {
                 if (!respuesta.ok) {
                     throw new Error("Error al cargar productos");
                 }
 
-                return respuesta.json();
+                return respuesta.json().then(data => data.productos);
             })
             .then((datos) => setProductos(datos))
             .catch(() =>
                 setError("No se pudieron cargar los productos")
-            );
+            ).finally(() => setCargando(false));
     }, []);
 
     const productosFiltrados = productos.filter((producto) =>
@@ -72,11 +73,13 @@ export default function Home() {
                         </div>
                     )}
 
-                    {!error && productos.length === 0 && (
+                    {!error && cargando && (
                         <p className="text-center">
                             Cargando productos...
                         </p>
                     )}
+
+                    {!cargando && !error && productosFiltrados.length === 0 && <p>No hay productos para mostrar.</p>}
 
                     {[
                         ...new Set(

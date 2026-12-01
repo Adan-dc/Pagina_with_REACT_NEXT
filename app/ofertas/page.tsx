@@ -12,20 +12,13 @@ type Producto = {
     imagen: string;
     stock: number;
     descuento?: number;
+    precioBase?: number;
 };
 
 type ProductoCarrito = Producto & {
     cantidad: number;
 };
 
-const OFERTAS: Record<string, number> = {
-    "1": 15,
-    "3": 20,
-    "10": 10,
-    "19": 25,
-    "30": 15,
-    "45": 10,
-};
 
 function formatoPrecio(precio: number) {
     return "$ " + precio.toLocaleString("es-CL");
@@ -33,9 +26,7 @@ function formatoPrecio(precio: number) {
 
 function ItemOferta({ producto }: { producto: Producto }) {
     const descuento = producto.descuento ?? 0;
-    const precioFinal = Math.round(
-        producto.precio * (1 - descuento / 100)
-    );
+    const precioFinal = producto.precio - Math.trunc(producto.precio * descuento / 100);
 
     const disponible =
         producto.stock > 0;
@@ -162,23 +153,23 @@ export default function Ofertas() {
     const [error, setError] = useState("");
 
     useEffect(() => {
-        fetch("http://localhost:3001/productos")
+        fetch("/api/catalogo", { cache: "no-store" })
             .then((respuesta) => {
                 if (!respuesta.ok) {
                     throw new Error("Error al cargar productos");
                 }
 
-                return respuesta.json();
+                return respuesta.json().then(data => data.productos);
             })
             .then((todos: Producto[]) => {
                 const productosEnOferta = todos
                     .filter(
                         (producto) =>
-                            OFERTAS[producto.id] !== undefined
+                            (producto.descuento ?? 0) > 0
                     )
                     .map((producto) => ({
                         ...producto,
-                        descuento: OFERTAS[producto.id],
+                        precio: producto.precioBase ?? producto.precio,
                     }));
 
                 setOfertas(productosEnOferta);

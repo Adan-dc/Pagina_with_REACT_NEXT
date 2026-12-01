@@ -1,7 +1,55 @@
-"use client";
-import type { FormEvent } from "react";
+import { Suspense } from "react";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import ProteccionAdmin from "../../components/ProteccionAdmin";
 
-export default function Dashboard_Categoria_Nueva() {
+const API = "http://localhost:8084/api/categorias";
+const RUTA = "/dashboard_categoria/nueva";
+
+type Parametros = Promise<{ error?: string }>;
+
+async function crearCategoria(formData: FormData) {
+    "use server";
+
+    await ProteccionAdmin({ children: null });
+
+    const nombre = String(formData.get("nombre") ?? "").trim();
+    const descripcion = String(formData.get("descripcion") ?? "").trim();
+
+    if (!nombre || !descripcion) {
+        redirect(`${RUTA}?error=datos`);
+    }
+
+    let guardado = false;
+    try {
+        const respuesta = await fetch(API, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ nombre, descripcion })
+        });
+        guardado = respuesta.ok;
+    } catch {
+        guardado = false;
+    }
+
+    if (!guardado) redirect(`${RUTA}?error=guardar`);
+
+    revalidatePath("/dashboard_categoria");
+    revalidatePath("/categorias");
+    redirect("/dashboard_categoria");
+}
+
+async function MensajeError({ searchParams }: { searchParams: Parametros }) {
+    const { error } = await searchParams;
+    if (!error) return null;
+    return (
+        <div className="alert alert-danger" role="alert">
+            {error === "datos" ? "Completa el nombre y la descripción." : "No se pudo guardar la categoría. Comprueba el microservicio."}
+        </div>
+    );
+}
+
+export default function Dashboard_Categoria_Nueva({ searchParams }: { searchParams: Parametros }) {
     return (
       <div className="Dashboard">
         <header className="navbar sticky-top bg-dark flex-md-nowrap p-0 shadow" data-bs-theme="dark">
@@ -84,7 +132,7 @@ export default function Dashboard_Categoria_Nueva() {
                                   </a>
                               </li>
                               <li className="nav-item mt-2 mx-2">
-                                  <a className="mx-4 text-center d-flex gap-2 btn btn-danger" href="/inicioSesion">
+                                  <a className="mx-4 text-center d-flex gap-2 btn btn-danger" href="/auth/logout">
                                       <i className="bi bi-door-closed"></i>
                                       Cerrar Sesión
                                   </a>
@@ -106,30 +154,19 @@ export default function Dashboard_Categoria_Nueva() {
                     </div>
                     <div className="card text-start">
                         <div className="card-body">
-                            <form onSubmit={handleGuardar}>
+                            <Suspense fallback={null}>
+                                <MensajeError searchParams={searchParams} />
+                            </Suspense>
+                            <form action={crearCategoria}>
                                 <div className="mb-3">
-                                    <label htmlFor="productName" className="form-label">Nombre de la categoria<small className="text-danger">*</small></label>
-                                    <input type="text" className="form-control" id="productName" placeholder="Ingrese el nombre de la categoria" required/>
-                                </div>
-                                <div className="row">
-                                    <div className="mb-3 col-6 col-md-4">
-                                        <label htmlFor="productPrice" className="form-label">Cantidad de productos de la categoria<small className="text-danger">*</small></label>
-                                        <input type="number" className="form-control" id="productPrice" placeholder="Ingrese la cantidad de productos de la categoria" required/>
-                                    </div>
-                                </div>
-                                <div className="row">
-                                    <div className="mb-3 col-6 col-md-4">
-                                            <label htmlFor="productAvailability" className="form-label">Disponibilidad<small className="text-danger">*</small></label>
-                                            <select className="form-select" id="productAvailability" required>
-                                                <option value="Disponible">Disponible</option>
-                                                <option value="Agotado">Agotado</option>
-                                            </select>
-                                    </div>
+                                    <label htmlFor="productName" className="form-label">Nombre de la categoría<small className="text-danger">*</small></label>
+                                    <input type="text" name="nombre" className="form-control" id="productName" placeholder="Ingrese el nombre de la categoría" required />
                                 </div>
                                 <div className="mb-3">
-                                    <label htmlFor="productDescription" className="form-label">Descripcion<small className="text-danger">*</small></label>
-                                    <textarea className="form-control" id="productDescription" rows={3} placeholder="Ingrese una descripción de la categoria" required></textarea>
+                                    <label htmlFor="productDescription" className="form-label">Descripción<small className="text-danger">*</small></label>
+                                    <textarea name="descripcion" className="form-control" id="productDescription" rows={3} placeholder="Ingrese una descripción de la categoría" required />
                                 </div>
+                                <p className="small">La cantidad de productos se calcula automáticamente.</p>
                                 <div className="text-end">
                                     <button type="submit" className="btn btn-primary">Guardar</button>
                                 </div>
@@ -141,11 +178,5 @@ export default function Dashboard_Categoria_Nueva() {
           </div>
         </div>
       </div>
-    )
-  }
-
-  function handleGuardar(evento: FormEvent<HTMLFormElement>) {
-    evento.preventDefault();
-    alert("Se ha creado correctamente la categoria");
-  }
-  
+    );
+}

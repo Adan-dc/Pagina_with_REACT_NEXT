@@ -1,49 +1,101 @@
-
-"use client";
-
-import { useEffect, useState } from "react";
+import { Suspense } from "react";
 import Link from "next/link";
 
-type Producto = {
-    id: string;
+interface Inventario {
+    productoId: number;
+    stockDisponible: number;
+    stockCritico: number;
+}
+
+interface Producto {
+    id: number;
     nombre: string;
-    categoria: string;
-    precio: number;
-    imagen: string;
-    stock: number;
-};
+    categoriaid: number | null;
+    imagen: string | null;
+}
 
-export default function ProductosCriticos() {
+interface Categoria {
+    id: number;
+    nombre: string;
+}
 
-    const [productos, setProductos] = useState<Producto[]>([]);
-    const [error, setError] = useState("");
+async function FilasProductosCriticos() {
+    try {
+        const [respuestaInventario, respuestaProductos, respuestaCategorias] = await Promise.all([
+            fetch("http://localhost:8086/api/inventario/critico", { cache: "no-store" }),
+            fetch("http://localhost:8085/api/v1/productos", { cache: "no-store" }),
+            fetch("http://localhost:8084/api/categorias", { cache: "no-store" })
+        ]);
 
-    const stockCritico = 5;
-
-    useEffect(() => {
-        async function obtenerProductos() {
-            try {
-                const respuesta = await fetch("http://localhost:3001/productos");
-
-                if (!respuesta.ok) {
-                    throw new Error("Error al obtener productos");
-                }
-
-                const datos: Producto[] = await respuesta.json();
-                setProductos(datos);
-
-            } catch {
-                setError("No se pudieron cargar los productos");
-            }
+        if (!respuestaInventario.ok || !respuestaProductos.ok || !respuestaCategorias.ok) {
+            throw new Error("Error al cargar los datos");
         }
 
-        obtenerProductos();
-    }, []);
+        const inventarios: Inventario[] = await respuestaInventario.json();
+        const productos: Producto[] = await respuestaProductos.json();
+        const categorias: Categoria[] = await respuestaCategorias.json();
 
-    const productosCriticos = productos.filter(
-        (producto) => producto.stock <= stockCritico
-    );
+        if (inventarios.length === 0) {
+            return (
+                <tr>
+                    <td colSpan={7} className="text-center">No hay productos críticos.</td>
+                </tr>
+            );
+        }
 
+        return (
+            <>
+                {inventarios.map((inventario) => {
+                    const producto = productos.find(p => p.id === inventario.productoId);
+                    const categoria = categorias.find(c => c.id === producto?.categoriaid);
+
+                    return (
+                        <tr key={inventario.productoId}>
+                            <th scope="row">{inventario.productoId}</th>
+                            <td>
+                                {producto?.imagen ? (
+                                    <img
+                                        src={`http://localhost:8085/api/v1/productos/${producto.id}/imagen`}
+                                        alt={producto.nombre}
+                                        width={50}
+                                        height={50}
+                                        style={{ objectFit: "contain" }}
+                                    />
+                                ) : "Sin imagen"}
+                            </td>
+                            <td>{producto?.nombre ?? "Producto no encontrado"}</td>
+                            <td>{categoria?.nombre ?? "Sin categoría"}</td>
+                            <td className="text-center">{inventario.stockDisponible}</td>
+                            <td className="text-center">{inventario.stockCritico}</td>
+                            <td className="text-center">
+                                {inventario.stockDisponible === 0 ? (
+                                    <span className="badge bg-dark">AGOTADO</span>
+                                ) : inventario.stockDisponible <= 2 ? (
+                                    <span className="badge bg-danger">
+                                        DISPONIBLES ({inventario.stockDisponible})
+                                    </span>
+                                ) : (
+                                    <span className="badge bg-warning text-dark">SOLICITAR PRODUCTOS</span>
+                                )}
+                            </td>
+                        </tr>
+                    );
+                })}
+            </>
+        );
+    } catch (error) {
+        console.error("Error al cargar productos críticos:", error);
+        return (
+            <tr>
+                <td colSpan={7} className="text-center text-danger">
+                    No se pudieron cargar los datos.
+                </td>
+            </tr>
+        );
+    }
+}
+
+export default function ProductosCriticos() {
     return (
         <div className="Dashboard Dashboard_Productos ProductosCriticos">
 
@@ -123,7 +175,7 @@ export default function ProductosCriticos() {
                                                 </a>
                                             </li>
                                             <li className="nav-item mt-2 mx-2">
-                                                <a href="/inicioSesion" className="mx-4 text-center d-flex gap-2 btn btn-danger">
+                                                <a href="/auth/logout" className="mx-4 text-center d-flex gap-2 btn btn-danger">
                                                     <i className="bi bi-door-closed"></i>
                                                     Cerrar Sesión
                                                 </a>
@@ -172,12 +224,6 @@ export default function ProductosCriticos() {
                             <div className="card text-start">
                                 <div className="card-body">
 
-                                    {error && (
-                                        <div className="alert alert-danger">
-                                            {error}
-                                        </div>
-                                    )}
-
                                     <div className="table-responsive small">
                                         <table className="table table-sm table-hover">
                                             <thead>
@@ -191,58 +237,18 @@ export default function ProductosCriticos() {
                                                     <th className="text-center">Estado</th>
                                                 </tr>
                                             </thead>
-
                                             <tbody>
-                                                {productosCriticos.map((producto) => (
-                                                    <tr key={producto.id}>
-                                                        <th scope="row">{producto.id}</th>
-
-                                                        <td>
-                                                            <img
-                                                                src={producto.imagen}
-                                                                alt={producto.nombre}
-                                                                className="product-img"
-                                                            />
-                                                        </td>
-
-                                                        <td>{producto.nombre}</td>
-                                                        <td>{producto.categoria}</td>
-
-                                                        <td className="text-center">
-                                                            {producto.stock}
-                                                        </td>
-
-                                                        <td className="text-center">
-                                                            {stockCritico}
-                                                        </td>
-
-                                                        <td className="text-center">
-                                                            {producto.stock === 0 ? (
-                                                                <span className="badge bg-dark">
-                                                                    AGOTADO
-                                                                </span>
-                                                            ) : producto.stock <= 2 ? (
-                                                                <span className="badge bg-danger">
-                                                                    DISPONIBLES ({producto.stock})
-                                                                </span>
-                                                            ) : (
-                                                                <span className="badge bg-warning text-dark">
-                                                                    SOLICITAR PRODUCTOS
-                                                                </span>
-                                                            )}
-                                                        </td>
-                                                    </tr>
-                                                ))}
-
-                                                {!error && productos.length > 0 &&
-                                                    productosCriticos.length === 0 && (
+                                                <Suspense fallback={
                                                     <tr>
-                                                        <td colSpan={8} className="text-center">
-                                                            No hay productos críticos.
+                                                        <td colSpan={7} className="text-center">
+                                                            Cargando inventario...
                                                         </td>
                                                     </tr>
-                                                )}
+                                                }>
+                                                    <FilasProductosCriticos />
+                                                </Suspense>
                                             </tbody>
+
                                         </table>
                                     </div>
 

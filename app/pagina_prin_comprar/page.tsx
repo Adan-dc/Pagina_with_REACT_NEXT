@@ -18,10 +18,8 @@ interface Producto {
     cantidad: number;
   }
   
-  const API_URL =
-    process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
-  
-  function formatearPrecio(precio: number) {
+
+function formatearPrecio(precio: number) {
     if (precio === 0) {
       return "FREE";
     }
@@ -41,14 +39,27 @@ export default function Carrito() {
         useEffect(() => {
           async function obtenerProductos() {
             try {
-              const respuesta = await fetch(`${API_URL}/productos`);
+              const respuesta = await fetch("/api/catalogo", { cache: "no-store" });
       
               if (!respuesta.ok) {
                 throw new Error("No se pudieron obtener los productos");
               }
       
-              const datos: Producto[] = await respuesta.json();
+              const { productos: datos }: { productos: Producto[] } = await respuesta.json();
               setProductos(datos);
+              const guardado = localStorage.getItem("carrito");
+              if (guardado) {
+                try {
+                  const anteriores: ProductoCarrito[] = JSON.parse(guardado);
+                  const actualizados = anteriores.map(anterior => {
+                    const actual = datos.find(p => p.id === String(anterior.id));
+                    return actual ? { ...actual, cantidad: anterior.cantidad } : { ...anterior, id: String(anterior.id), stock: 0 };
+                  });
+                  setCarrito(actualizados);
+                  localStorage.setItem("carrito", JSON.stringify(actualizados));
+                  window.dispatchEvent(new Event("carritoActualizado"));
+                } catch { setError("No se pudo actualizar el carrito guardado."); }
+              }
             } catch (error) {
               console.error(error);
               setError("No fue posible conectarse con la API");
@@ -80,6 +91,7 @@ export default function Carrito() {
             window.dispatchEvent(new Event("carritoActualizado"));
         }
         function agregarAlCarrito(producto: Producto) {
+          if (producto.stock <= 0) return;
           const productoExistente = carrito.find(
             (item) => item.id === producto.id
           );
@@ -154,6 +166,7 @@ export default function Carrito() {
         }
       
         const totalCarrito = calcularTotal(carrito);
+        const carritoValido = !cargando && !error && carrito.length > 0 && carrito.every(p => Number.isSafeInteger(p.cantidad) && p.cantidad > 0 && p.cantidad <= p.stock);
       
     return (
       <main>
@@ -417,7 +430,8 @@ export default function Carrito() {
                             <div className="text-end">
                                 <button id="purchase-button" className="btn btn-secondary btn-lg" type="button"
                                                 onClick={limpiarCarrito} disabled={carrito.length === 0}>Limpiar</button>
-                                <Link className="btn btn-success btn-lg" href="/pagina_prin_comprar/comprar">Comprar ahora</Link>
+                                {carritoValido ? <Link className="btn btn-success btn-lg" href="/pagina_prin_comprar/comprar">Comprar ahora</Link> : <button className="btn btn-success btn-lg" type="button" disabled>Comprar ahora</button>}
+                                {!cargando && carrito.length > 0 && !carritoValido && <p className="text-danger mt-2">Revisa las cantidades y la disponibilidad del carrito.</p>}
                             </div>
                         </div>
                     </div>

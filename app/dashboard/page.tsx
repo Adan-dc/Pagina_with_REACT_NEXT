@@ -1,3 +1,46 @@
+import { Suspense } from "react";
+
+interface Inventario {
+    productoId: number;
+    stockDisponible: number;
+    stockCritico: number;
+}
+
+async function InventarioTotal() {
+
+    try {
+        const respuesta = await fetch(
+            "http://localhost:8086/api/inventario",
+            { cache: "no-store" }
+        );
+
+        if (!respuesta.ok) {
+            return <strong>No disponible</strong>;
+        }
+
+        const datos: Inventario[] = await respuesta.json();
+
+        const total = datos.reduce(
+            (suma, inventario) =>
+                suma + inventario.stockDisponible, 0
+        );
+
+        return <strong>{total}</strong>;
+
+    } catch {
+        return <strong>No disponible</strong>;
+    }
+}
+
+async function TotalProductos() {
+    try {
+        const r = await fetch("http://localhost:8085/api/v1/productos", {cache:"no-store"});
+        if (!r.ok) throw new Error();
+        const datos = await r.json();
+        return Array.isArray(datos) ? datos.length : "No disponible";
+    } catch { return "No disponible"; }
+}
+
 export default function Dashboard() {
     return (
       <div className="Dashboard">
@@ -121,10 +164,15 @@ export default function Dashboard() {
                                               </div>
                                               <div className="ms-5">
                                                   <h5 className="card-title">Productos</h5>
-                                                  <h3 className="card-text">400</h3>
+                                                  <h3 className="card-text"><Suspense fallback="Cargando..."><TotalProductos /></Suspense></h3>
                                               </div>
                                           </div>
-                                          <p className="card-text text-center mt-3">Inventario actual: <strong>500</strong></p>
+                                          <p className="card-text text-center mt-3">
+                                                Inventario actual:{" "}
+                                                <Suspense fallback={<strong>Cargando...</strong>}>
+                                                    <InventarioTotal />
+                                                </Suspense>
+                                            </p>
                                       </div>
                                   </div>
                               </div>
