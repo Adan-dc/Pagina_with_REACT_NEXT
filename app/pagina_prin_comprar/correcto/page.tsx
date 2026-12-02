@@ -9,10 +9,29 @@ function formatearPrecio(precio: number) {
       currency: "CLP"
     });
   }
-
+type OrdenCreada = {
+    id?: number;
+    codigo?: string;
+    calle?: string;
+    departamento?: string;
+    region?: string;
+    comuna?: string;
+    indicaciones?: string;
+    productos?: {
+        productoId: number;
+        nombreProducto: string;
+        cantidad: number;
+        precio: number;
+    }[];
+};
 export default function Pago_Correcto() {
     const [totalPagado, setTotalPagado] = useState(0);
+        const [orden, setOrden] = useState<OrdenCreada | null>(null);
 
+    useEffect(() => {
+        const guardada = localStorage.getItem("ultimaOrden");
+        if (guardada) setOrden(JSON.parse(guardada));
+    }, []);
     useEffect(() => {
         const compraGuardada =
         localStorage.getItem("ultimaCompra");
@@ -128,11 +147,11 @@ export default function Pago_Correcto() {
                             <section id="productos-comprados" className="py-3">
                                 <div className="container">
                                     <div className="text-end">
-                                        <small>Código orden: ORDER12345</small>
+                                        <small>Código orden: {orden?.codigo}</small>
                                     </div>
                                     <h3 className="card-title">
                                         <i className="bi bi-check-circle text-success"></i>
-                                        Se ha realizado la compra. nro #20240705
+                                        Se ha realizado la compra. nro #{orden?.id}
                                     </h3>
                                     <div className="row">
                                         <p className="card-text">Completa la siguiente información</p>
@@ -160,21 +179,23 @@ export default function Pago_Correcto() {
                                             <div className="mb-3 col-12 col-md-6">
                                                 <label htmlFor="fechaNacimiento" className="form-label">Calle<small
                                                         className="text-danger">*</small></label>
-                                                <input type="text" className="form-control" id="fechaNacimiento" value="Los crisantemos, Edificio Norte" disabled name="fechaNacimiento" required/>
+                                               <input type="text" className="form-control" id="calle" value={orden?.calle ?? ""} disabled readOnly/>
                                             </div>
                                             <div className="mb-3 col-12 col-md-6">
                                                 <label htmlFor="fechaNacimiento" className="form-label">Departamento (opcional)</label>
-                                                <input type="text" className="form-control" id="fechaNacimiento"  name="fechaNacimiento" disabled value="Depto 603" placeholder="Ej: 603"/>
+                                                <input type="text" className="form-control" id="departamento" value={orden?.departamento ?? ""} disabled readOnly/>
                                             </div>
             
                                             <div className="mb-3 col-6 col-md-6">
                                                 <label htmlFor="regionSelect" className="form-label">Región<small className="text-danger">*</small></label>
-                                                <select className="form-select" id="regionSelect" disabled required>
+                                                <select className="form-select" id="regionSelect" disabled value={orden?.region ?? ""}>
+                                                    <option value={orden?.region ?? ""}>{orden?.region}</option>
                                                 </select>
                                             </div>
                                             <div className="mb-3 col-6 col-md-6">
                                                 <label htmlFor="comunaSelect" className="form-label">Comuna<small className="text-danger">*</small></label>
-                                                <select className="form-select" id="comunaSelect" disabled required>
+                                                <select className="form-select" id="comunaSelect" disabled value={orden?.comuna ?? ""}>
+                                                    <option value={orden?.comuna ?? ""}>{orden?.comuna}</option>
                                                 </select>
                                             </div>
             
@@ -186,8 +207,8 @@ export default function Pago_Correcto() {
                                                     name="indicaciones"
                                                     rows={3}
                                                     placeholder="Ej.: Entre calles, color del edificio, no tiene timbre."
-                                                    defaultValue="El martes..."
-                                                    disabled
+                                                    value={orden?.indicaciones ?? ""}
+                                                    readOnly
                                                     />
                                             </div>
             
@@ -207,7 +228,23 @@ export default function Pago_Correcto() {
                                                 </tr>
                                             </thead>
                                             <tbody id="comprados-list">
-                                            
+                                                {(orden?.productos ?? []).map((p) => (
+                                                    <tr key={p.productoId}>
+                                                        <td>
+                                                            <img
+                                                                src={"http://localhost:8085/api/v1/productos/" + p.productoId + "/imagen"}
+                                                                alt={p.nombreProducto}
+                                                                width="60"
+                                                                height="45"
+                                                                style={{ objectFit: "cover" }}
+                                                            />
+                                                        </td>
+                                                        <td>{p.nombreProducto}</td>
+                                                        <td>{formatearPrecio(p.precio)}</td>
+                                                        <td>{p.cantidad}</td>
+                                                        <td>{formatearPrecio(p.precio * p.cantidad)}</td>
+                                                    </tr>
+                                                ))}
                                             </tbody>
                                         </table>
                                     </div>

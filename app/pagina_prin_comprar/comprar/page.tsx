@@ -31,6 +31,22 @@ export default function Comprar() {
 
     const [carrito, setCarrito] = useState<ProductoCarrito[]>([]);
     const [cargando, setCargando] = useState(true);
+    const [cliente, setCliente] = useState<{ id: number; nombre: string; email: string } | null>(null);
+
+    useEffect(() => {
+        fetch("/api/me", { cache: "no-store" })
+            .then((respuesta) => {
+                if (respuesta.status === 401) {
+                    window.location.href = "/auth/login?returnTo=/pagina_prin_comprar/comprar";
+                    return null;
+                }
+                return respuesta.ok ? respuesta.json() : null;
+            })
+            .then((datos) => {
+                if (datos) setCliente(datos);
+            })
+            .catch(() => setCliente(null));
+    }, []);
 
     useEffect(() => {
         const carritoGuardado = localStorage.getItem("carrito");
@@ -52,7 +68,7 @@ export default function Comprar() {
 
     const totalCompra = calcularTotal(carrito);
 
-    function handlePagar(
+    async function handlePagar(
         evento: FormEvent<HTMLFormElement>
     ) {
         evento.preventDefault();
@@ -60,16 +76,67 @@ export default function Comprar() {
         const rutaPago = obtenerRutaPago(totalCompra);
 
         if (totalCompra > 0) {
-        const compraRealizada = {
-            productos: carrito,
-            total: totalCompra,
-            fecha: new Date().toISOString(),
-        };
+            const datos = new FormData(evento.currentTarget);
 
-        localStorage.setItem(
-            "ultimaCompra",
-            JSON.stringify(compraRealizada)
-        );
+            const orden = {
+                clienteId: cliente?.id,
+                nombreCliente: datos.get("nombre"),
+                apellidosCliente: datos.get("apellidos"),
+                correoCliente: datos.get("correo"),
+                calle: datos.get("calle"),
+                departamento: datos.get("departamento"),
+                region: datos.get("region"),
+                comuna: datos.get("comuna"),
+                indicaciones: datos.get("indicaciones"),
+                productos: carrito.map((producto) => ({
+                    productoId: Number(producto.id),
+                    nombreProducto: producto.nombre,
+                    cantidad: producto.cantidad,
+                    precio: producto.precio,
+                })),
+            };
+
+            try {
+                const respuesta = await fetch("http://localhost:8087/api/v1/ordenes", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(orden),
+                });
+
+            if (!respuesta.ok) {
+                router.push("/pagina_prin_comprar/error");
+                return;
+            }
+
+            const ordenCreada = await respuesta.json();
+            localStorage.setItem("ultimaOrden", JSON.stringify(ordenCreada));
+
+            await fetch("http://localhost:8086/api/inventario/orden/descontar", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    ordenId: ordenCreada.id,
+                    productos: carrito.map((producto) => ({
+                        productoId: Number(producto.id),
+                        cantidad: producto.cantidad,
+                    })),
+                }),
+            });
+            } catch {
+                router.push("/pagina_prin_comprar/error");
+                return;
+            }
+
+            const compraRealizada = {
+                productos: carrito,
+                total: totalCompra,
+                fecha: new Date().toISOString(),
+            };
+
+            localStorage.setItem(
+                "ultimaCompra",
+                JSON.stringify(compraRealizada)
+            );
         }
 
         router.push(rutaPago);
@@ -268,7 +335,7 @@ export default function Comprar() {
                                 <div className="mb-3 col-6">
                                     <label htmlFor="correo" className="form-label">Correo<small
                                             className="text-danger">*</small></label>
-                                    <input type="email" className="form-control" id="correo" name="correo" required/>
+                                    <input type="email" className="form-control" id="correo" name="correo" key={cliente?.email ?? "c"} defaultValue={cliente?.email ?? ""} readOnly required/>
                                 </div>
 
                                 <h4 className="card-title">Dirección de entrega de los productos</h4>
@@ -276,18 +343,18 @@ export default function Comprar() {
                                 <div className="row">
                                     
                                     <div className="mb-3 col-12 col-md-6">
-                                        <label htmlFor="fechaNacimiento" className="form-label">Calle<small
+                                        <label htmlFor="calle" className="form-label">Calle<small
                                                 className="text-danger">*</small></label>
-                                        <input type="text" className="form-control" id="fechaNacimiento" name="fechaNacimiento" required/>
+                                        <input type="text" className="form-control" id="calle" name="calle" required/>
                                     </div>
                                     <div className="mb-3 col-12 col-md-6">
-                                        <label htmlFor="fechaNacimiento" className="form-label">Departamento (opcional)</label>
-                                        <input type="text" className="form-control" id="fechaNacimiento" name="fechaNacimiento" placeholder="Ej: 603"/>
+                                        <label htmlFor="departamento" className="form-label">Departamento (opcional)</label>
+                                        <input type="text" className="form-control" id="departamento" name="departamento" placeholder="Ej: 603"/>
                                     </div>
 
                                     <div className="mb-3 col-6 col-md-6">
                                         <label htmlFor="regionSelect" className="form-label">Región<small className="text-danger">*</small></label>
-                                        <select className="form-select" id="regionSelect" required>
+                                        <select className="form-select" id="regionSelect" name="region" required>
                                         <option value="" disabled>
                                             Seleccione una región
                                         </option>
@@ -307,7 +374,7 @@ export default function Comprar() {
                                     </div>
                                     <div className="mb-3 col-6 col-md-6">
                                         <label htmlFor="comunaSelect" className="form-label">Comuna<small className="text-danger">*</small></label>
-                                        <select className="form-select" id="comunaSelect" required>
+                                        <select className="form-select" id="comunaSelect" name="comuna" required>
                                         <option value="" disabled>
                                             Seleccione una comuna
                                         </option>
@@ -327,8 +394,8 @@ export default function Comprar() {
                                     </div>
 
                                     <div className="mb-3">
-                                        <label htmlFor="" className="form-label">Indicaciones para la entrega (opcional)</label>
-                                        <textarea className="form-control" name="" id="" rows={3}
+                                        <label htmlFor="indicaciones" className="form-label">Indicaciones para la entrega (opcional)</label>
+                                        <textarea className="form-control" name="indicaciones" id="indicaciones" rows={3}
                                             placeholder="Ej.: Entre calles, color del edificio, no tiene timbre."></textarea>
                                     </div>
 

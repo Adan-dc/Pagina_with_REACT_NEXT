@@ -28,12 +28,12 @@ export default function DetalleProducto() {
             return;
         }
 
-        fetch("http://localhost:3001/productos")
+        fetch("/api/catalogo", { cache: "no-store" })
             .then((respuesta) => {
                 if (!respuesta.ok) {
                     throw new Error("Error al cargar productos");
                 }
-                return respuesta.json();
+                return respuesta.json().then(data => data.productos);
             })
             .then((datos: Producto[]) => {
                 const seleccionado = datos.find(
@@ -67,7 +67,7 @@ export default function DetalleProducto() {
         const carrito = JSON.parse(localStorage.getItem("carrito") || "[]");
 
         const existente = carrito.find(
-            (item: { id: string; cantidad: number }) => item.id === producto.id
+            (item: { id: string; cantidad: number }) => String(item.id) === producto.id
         );
 
         const cantidadActual = existente?.cantidad || 0;
@@ -79,7 +79,7 @@ export default function DetalleProducto() {
 
         const nuevoCarrito = existente
             ? carrito.map((item: { id: string; cantidad: number }) =>
-                item.id === producto.id
+                String(item.id) === producto.id
                     ? { ...item, cantidad: item.cantidad + 1 }
                     : item
             )
@@ -98,7 +98,7 @@ export default function DetalleProducto() {
                             <Link href="/">Home</Link>
                         </li>
                         <li className="breadcrumb-item">
-                            <Link href="/#categorias">Categorías</Link>
+                            <Link href="/categorias">Categorías</Link>
                         </li>
                         <li className="breadcrumb-item active">
                             {producto?.categoria || "Producto"}

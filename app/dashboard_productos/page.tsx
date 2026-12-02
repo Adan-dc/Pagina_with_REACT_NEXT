@@ -1,77 +1,156 @@
-"use client";
-
-import { useEffect, useState } from "react";
-import { filtrarProductosPorCategoria } from "@/utils/funcionesTienda";
+import { Suspense } from "react";
 import Link from "next/link";
+
 interface Producto {
-    id: string;
+    id: number;
     nombre: string;
-    categoria: string;
-    descripcion?: string;
+    categoriaid: number | null;
+    descripcion: string | null;
     precio: number;
-    stock: number;
-    imagen?: string;
-  }
-  
-  const API_URL =
-    process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
-  
-  function formatearPrecio(precio: number) {
-    if (precio === 0) {
-      return "Gratis";
+    imagen: string | null;
+}
+
+interface Categoria {
+    id: number;
+    nombre: string;
+}
+
+interface Inventario {
+    productoId: number;
+    stockDisponible: number;
+    stockCritico: number;
+}
+
+type Parametros = Promise<{ categoria?: string | string[] }>;
+
+const API_PRODUCTOS = "http://localhost:8085/api/v1/productos";
+const API_CATEGORIAS = "http://localhost:8084/api/categorias";
+const API_INVENTARIO = "http://localhost:8086/api/inventario";
+
+async function obtenerDatos<T>(url: string): Promise<T[] | null> {
+    try {
+        const respuesta = await fetch(url, { cache: "no-store" });
+        if (!respuesta.ok) return null;
+        const datos = await respuesta.json();
+        return Array.isArray(datos) ? datos : null;
+    } catch {
+        return null;
     }
-  
+}
+
+function formatearPrecio(precio: number) {
+    if (precio === 0) return "Gratis";
     return precio.toLocaleString("es-CL", {
-      style: "currency",
-      currency: "CLP"
+        style: "currency",
+        currency: "CLP"
     });
-  }
+}
 
-export default function Dashboard_Productos() {
-        const [productos, setProductos] = useState<Producto[]>([]);
-        const [cargando, setCargando] = useState(true);
-        const [error, setError] = useState("");
-        const [categoriaSeleccionada, setCategoriaSeleccionada] = useState("TODAS");
-      
-        useEffect(() => {
-          async function cargarProductos() {
-            try {
-              const respuesta = await fetch(
-                `${API_URL}/productos`
-              );
-      
-              if (!respuesta.ok) {
-                throw new Error(
-                  "No se pudieron obtener los productos"
-                );
-              }
-      
-              const datos: Producto[] = await respuesta.json();
-      
-              setProductos(datos);
-            } catch (error) {
-              console.error(error);
-              setError("No fue posible conectarse con la API");
-            } finally {
-              setCargando(false);
-            }
-          }
-      
-          cargarProductos();
-        }, []);
+async function ListadoProductos({ searchParams }: { searchParams: Parametros }) {
+    const { categoria } = await searchParams;
+    const seleccion = typeof categoria === "string" ? categoria : "TODAS";
 
-        const categoriasDisponibles = Array.from(
-            new Set(
-              productos.map((producto) => producto.categoria)
-            )
-          ).sort();
+    const [productos, categorias, inventarios] = await Promise.all([
+        obtenerDatos<Producto>(API_PRODUCTOS),
+        obtenerDatos<Categoria>(API_CATEGORIAS),
+        obtenerDatos<Inventario>(API_INVENTARIO)
+    ]);
 
-        const productosFiltrados =
-            filtrarProductosPorCategoria(
-                productos,
-                categoriaSeleccionada
-            );
+    const categoriasDisponibles = categorias ?? [];
+    const filtro = seleccion === "SIN_CATEGORIA" ||
+        categoriasDisponibles.some(c => String(c.id) === seleccion)
+        ? seleccion : "TODAS";
 
+    const productosFiltrados = (productos ?? []).filter(producto => {
+        if (filtro === "TODAS") return true;
+        if (filtro === "SIN_CATEGORIA") return producto.categoriaid === null;
+        return producto.categoriaid === Number(filtro);
+    });
+
+    return (
+        <>
+            <form action="/dashboard_productos" method="get" className="row mt-3 mb-3">
+                <div className="col-md-4">
+                    <label htmlFor="filtroCategoria" className="form-label">
+                        Filtrar productos por categoría
+                    </label>
+                    <select id="filtroCategoria" name="categoria" className="form-select" defaultValue={filtro}>
+                        <option value="TODAS">Todas las categorías</option>
+                        {categoriasDisponibles.map(c => (
+                            <option key={c.id} value={c.id}>{c.nombre}</option>
+                        ))}
+                        <option value="SIN_CATEGORIA">Sin categoría</option>
+                    </select>
+                </div>
+                <div className="col-auto align-self-end">
+                    <button type="submit" className="btn btn-primary">Filtrar</button>
+                </div>
+            </form>
+
+            <div className="card text-start">
+                <div className="card-body">
+                    {categorias === null && <p className="text-warning">No se pudieron cargar las categorías.</p>}
+                    {inventarios === null && <p className="text-warning">No se pudo consultar el inventario.</p>}
+                    <div className="table-responsive small">
+                        <table className="table table-striped table-sm table-hover">
+                            <thead>
+                                <tr>
+                                    <th scope="col">#</th>
+                                    <th scope="col">Imagen</th>
+                                    <th scope="col">Producto</th>
+                                    <th scope="col">Categoría</th>
+                                    <th scope="col">Descripción</th>
+                                    <th scope="col">Precio</th>
+                                    <th scope="col">Disponibilidad</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {productos === null ? (
+                                    <tr><td colSpan={7} className="text-center text-danger py-4">No se pudieron cargar los productos.</td></tr>
+                                ) : productosFiltrados.length === 0 ? (
+                                    <tr><td colSpan={7} className="text-center py-4">No existen productos para la categoría seleccionada.</td></tr>
+                                ) : productosFiltrados.map(producto => {
+                                    const categoriaProducto = categoriasDisponibles.find(c => c.id === producto.categoriaid);
+                                    const inventario = inventarios?.find(i => i.productoId === producto.id);
+                                    return (
+                                        <tr key={producto.id}>
+                                            <th scope="row">{producto.id}</th>
+                                            <td>
+                                                {producto.imagen ? (
+                                                    <img src={`${API_PRODUCTOS}/${producto.id}/imagen`} alt={producto.nombre}
+                                                        className="product-img" width={50} height={50} style={{ objectFit: "cover" }} />
+                                                ) : <span className="text-secondary">Sin imagen</span>}
+                                            </td>
+                                            <td>{producto.nombre}</td>
+                                            <td>{categorias === null ? "No disponible" : categoriaProducto?.nombre ?? "Sin categoría"}</td>
+                                            <td>{producto.descripcion ?? "Sin descripción"}</td>
+                                            <td>{formatearPrecio(producto.precio)}</td>
+                                            <td>
+                                                {inventarios === null ? (
+                                                    <span className="badge bg-secondary">No disponible</span>
+                                                ) : !inventario ? (
+                                                    <span className="badge bg-secondary">Sin inventario</span>
+                                                ) : inventario.stockDisponible === 0 ? (
+                                                    <span className="badge bg-danger">Agotado</span>
+                                                ) : inventario.stockDisponible <= inventario.stockCritico ? (
+                                                    <span className="badge bg-warning text-dark">{inventario.stockDisponible} disponibles · Crítico</span>
+                                                ) : (
+                                                    <span className="badge bg-success">{inventario.stockDisponible} disponibles</span>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </>
+    );
+}
+
+export default function Dashboard_Productos({ searchParams }: { searchParams: Parametros }) {
     return (
       <div className="Dashboard">
         <header className="navbar sticky-top bg-dark flex-md-nowrap p-0 shadow" data-bs-theme="dark">
@@ -134,17 +213,6 @@ export default function Dashboard_Productos() {
   
                           <hr className="my-3"/>
   
-                          <ul className="nav flex-column mb-auto">
-                              <li className="nav-item mx-2">
-                                  <a className="nav-link nav-menu d-flex gap-2" href="/admin/perfil/index.html">
-                                      <i className="bi bi-person-circle"></i>
-                                      Perfil
-                                  </a>
-                              </li>
-                          </ul>
-  
-                          <hr className="my-3"/>
-  
   
                           <ul className="nav flex-column mb-auto">
                               <li className="nav-item mt-2 mx-2">
@@ -154,7 +222,7 @@ export default function Dashboard_Productos() {
                                   </a>
                               </li>
                               <li className="nav-item mt-2 mx-2">
-                                  <a className="mx-4 text-center d-flex gap-2 btn btn-danger" href="/inicioSesion">
+                                  <a className="mx-4 text-center d-flex gap-2 btn btn-danger" href="/auth/logout">
                                       <i className="bi bi-door-closed"></i>
                                       Cerrar Sesión
                                   </a>
@@ -195,137 +263,13 @@ export default function Dashboard_Productos() {
                             <a className="nav-link nav-menu" aria-current="page" href="/dashboard_productos/editar">Editar Producto</a>
                         </li>
                     </ul>
-                    <div className="row mt-3 mb-3">
-                        <div className="col-md-4">
-                            <label
-                            htmlFor="filtroCategoria"
-                            className="form-label"
-                            >
-                            Filtrar productos por categoría
-                            </label>
-
-                            <select
-                            id="filtroCategoria"
-                            className="form-select"
-                            value={categoriaSeleccionada}
-                            onChange={(evento) =>
-                                setCategoriaSeleccionada(evento.target.value)
-                            }
-                            >
-                            <option value="TODAS">
-                                Todas las categorías
-                            </option>
-
-                            {categoriasDisponibles.map((categoria) => (
-                                <option key={categoria} value={categoria}>
-                                {categoria.charAt(0).toUpperCase() +
-                                    categoria.slice(1)}
-                                </option>
-                            ))}
-                            </select>
-                        </div>
-                    </div>
-                    <div className="card text-start">
-                        <div className="card-body">
-                            <div className="table-responsive small">
-                                <table className="table table-striped table-sm table-hover">
-                                    <thead>
-                                        <tr>
-                                            <th scope="col">#</th>
-                                            <th scope="col">Imagen</th>
-                                            <th scope="col">Producto</th>
-                                            <th scope="col">Categoría</th>
-                                            <th scope="col">Descripción</th>
-                                            <th scope="col">Precio</th>
-                                            <th scope="col">Disponibilidad</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {cargando ? (
-                                            <tr>
-                                            <td colSpan={7} className="text-center py-4">
-                                                Cargando productos...
-                                            </td>
-                                            </tr>
-                                        ) : error ? (
-                                            <tr>
-                                            <td
-                                                colSpan={7}
-                                                className="text-center text-danger py-4"
-                                            >
-                                                {error}
-                                            </td>
-                                            </tr>
-                                        ) : productosFiltrados.length === 0 ? (
-                                            <tr>
-                                            <td
-                                                colSpan={7}
-                                                className="text-center text-secondary py-4"
-                                            >
-                                                No existen productos para la categoría seleccionada
-                                            </td>
-                                            </tr>
-                                        ) : (
-                                            productosFiltrados.map((producto, posicion) => (
-                                            <tr key={producto.id}>
-                                                <th scope="row">
-                                                {posicion + 1}
-                                                </th>
-
-                                                <td>
-                                                {producto.imagen ? (
-                                                    <img
-                                                    src={producto.imagen}
-                                                    alt={producto.nombre}
-                                                    className="product-img"
-                                                    width="50"
-                                                    height="50"
-                                                    style={{ objectFit: "cover" }}
-                                                    />
-                                                ) : (
-                                                    <span className="text-secondary">
-                                                    Sin imagen
-                                                    </span>
-                                                )}
-                                                </td>
-
-                                                <td>{producto.nombre}</td>
-
-                                                <td>{producto.categoria}</td>
-
-                                                <td>
-                                                {producto.descripcion ??
-                                                    "Sin descripción"}
-                                                </td>
-
-                                                <td>
-                                                {formatearPrecio(producto.precio)}
-                                                </td>
-
-                                                <td>
-                                                {producto.stock > 0 ? (
-                                                    <span className="badge bg-success">
-                                                    {producto.stock} disponibles
-                                                    </span>
-                                                ) : (
-                                                    <span className="badge bg-danger">
-                                                    Agotado
-                                                    </span>
-                                                )}
-                                                </td>
-                                            </tr>
-                                            ))
-                                        )}
-                                        </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
+                    <Suspense fallback={<p className="mt-3">Cargando productos...</p>}>
+                        <ListadoProductos searchParams={searchParams} />
+                    </Suspense>
                 </div>
             </main>
           </div>
         </div>
       </div>
     )
-  }
-  
+}

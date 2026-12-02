@@ -1,6 +1,6 @@
 
 "use client";
-
+import { fetchOrdenes } from "@/lib/ordenesApi";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 
@@ -43,7 +43,7 @@ export default function HistorialCompras() {
             .then((datos) => setUsuario(datos))
             .catch(() => setError("No se pudo cargar el usuario"));
 
-        fetch("http://localhost:3001/ordenes")
+        fetchOrdenes()
             .then((respuesta) => respuesta.json())
             .then((datos) => setOrdenes(datos))
             .catch(() => setError("No se pudieron cargar las órdenes"));
@@ -113,18 +113,6 @@ export default function HistorialCompras() {
                                             </a>
                                         </li>
                                     </ul>
-
-                                    <hr className="my-3" />
-
-                                    <ul className="nav flex-column mb-auto">
-                                        <li className="nav-item mx-2">
-                                            <a href="/admin/perfil" className="nav-link nav-menu d-flex gap-2">
-                                                <i className="bi bi-person-circle"></i>
-                                                Perfil
-                                            </a>
-                                        </li>
-                                    </ul>
-
                                     <hr className="my-3" />
 
                                     <ul className="nav flex-column mb-auto">

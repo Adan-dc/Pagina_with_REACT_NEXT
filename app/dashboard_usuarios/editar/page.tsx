@@ -1,58 +1,31 @@
 "use client";
-import { ChangeEvent, useEffect, useState, type FormEvent } from "react";
+
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { actualizarUsuario, listarUsuarios } from "./acciones";
+
+type Rol = "CLIENTE" | "VENDEDOR" | "ADMIN";
 
 interface Usuario {
-    id: string;
-    run?: string;
-    nombre?: string;
-    apellidos?: string;
-    nombreCompleto?: string;
-    correo: string;
-    fechaNacimiento?: string;
-    tipo: "CLIENTE" | "TRABAJADOR";
-    rol?: "CLIENTE" | "VENDEDOR" | "ADMINISTRADOR";
-    calle?: string;
-    departamento?: string;
-    region?: string;
-    comuna?: string;
-    indicaciones?: string;
+    id: number;
+    auth0Id?: string | null;
+    nombre: string;
+    email: string;
+    rol: Rol;
 }
 
 interface FormularioUsuario {
-    run: string;
     nombre: string;
-    apellidos: string;
-    correo: string;
-    fechaNacimiento: string;
-    tipo: "CLIENTE" | "TRABAJADOR";
-    rol: "CLIENTE" | "VENDEDOR" | "ADMINISTRADOR";
-    calle: string;
-    departamento: string;
-    region: string;
-    comuna: string;
-    indicaciones: string;
+    email: string;
+    rol: Rol;
 }
 
-const API_URL =
-    process.env.NEXT_PUBLIC_API_URL ??
-    "http://localhost:3001";
-
 const formularioInicial: FormularioUsuario = {
-    run: "",
     nombre: "",
-    apellidos: "",
-    correo: "",
-    fechaNacimiento: "",
-    tipo: "CLIENTE",
+    email: "",
     rol: "CLIENTE",
-    calle: "",
-    departamento: "",
-    region: "",
-    comuna: "",
-    indicaciones: "",
 };
 
-export default function Dashboard_Usuario_Editar() {
+export default function DashboardUsuarioEditar() {
     const [usuarios, setUsuarios] = useState<Usuario[]>([]);
     const [usuarioId, setUsuarioId] = useState("");
     const [formulario, setFormulario] =
@@ -61,200 +34,210 @@ export default function Dashboard_Usuario_Editar() {
     const [cargando, setCargando] = useState(true);
     const [guardando, setGuardando] = useState(false);
     const [error, setError] = useState("");
+    const [mensaje, setMensaje] = useState("");
 
     useEffect(() => {
+        let componenteActivo = true;
+
         async function cargarUsuarios() {
             try {
-                const respuesta = await fetch(`${API_URL}/usuarios`);
+                const datos = await listarUsuarios();
 
-                if (!respuesta.ok) {
-                    throw new Error("No se pudieron cargar los usuarios");
+                if (componenteActivo) {
+                    // La edición sincroniza MySQL y Auth0,
+                    // por eso solo muestra usuarios vinculados a Auth0.
+                    setUsuarios(datos.filter((usuario) => usuario.auth0Id));
                 }
-
-                const datos: Usuario[] = await respuesta.json();
-                setUsuarios(datos);
             } catch (error) {
-                console.error(error);
-                setError("No fue posible conectarse con la API");
+                if (componenteActivo) {
+                    setError(
+                        error instanceof Error
+                            ? error.message
+                            : "No fue posible cargar los usuarios."
+                    );
+                }
             } finally {
-                setCargando(false);
+                if (componenteActivo) {
+                    setCargando(false);
+                }
             }
         }
 
         cargarUsuarios();
+
+        return () => {
+            componenteActivo = false;
+        };
     }, []);
 
-    function seleccionarUsuario(
-        evento: ChangeEvent<HTMLSelectElement>
-    ) {
+    function seleccionarUsuario(evento: ChangeEvent<HTMLSelectElement>) {
         const idSeleccionado = evento.target.value;
         setUsuarioId(idSeleccionado);
+        setError("");
+        setMensaje("");
 
-        const usuarioEncontrado = usuarios.find(
-            (usuario) => usuario.id === idSeleccionado
+        const usuario = usuarios.find(
+            (item) => String(item.id) === idSeleccionado
         );
 
-        if (!usuarioEncontrado) {
+        if (!usuario) {
             setFormulario(formularioInicial);
             return;
         }
 
-        const partesNombre =
-            usuarioEncontrado.nombreCompleto?.split(" ") ?? [];
-
         setFormulario({
-            run: usuarioEncontrado.run ?? "",
-            nombre:
-                usuarioEncontrado.nombre ??
-                partesNombre[0] ??
-                "",
-            apellidos:
-                usuarioEncontrado.apellidos ??
-                partesNombre.slice(1).join(" "),
-            correo: usuarioEncontrado.correo,
-            fechaNacimiento:
-                usuarioEncontrado.fechaNacimiento ?? "",
-            tipo: usuarioEncontrado.tipo,
-            rol:
-                usuarioEncontrado.rol ??
-                (usuarioEncontrado.tipo === "CLIENTE"
-                    ? "CLIENTE"
-                    : "VENDEDOR"),
-            calle: usuarioEncontrado.calle ?? "",
-            departamento: usuarioEncontrado.departamento ?? "",
-            region: usuarioEncontrado.region ?? "",
-            comuna: usuarioEncontrado.comuna ?? "",
-            indicaciones: usuarioEncontrado.indicaciones ?? "",
+            nombre: usuario.nombre ?? "",
+            email: usuario.email ?? "",
+            rol: usuario.rol,
         });
-
-        setError("");
     }
 
     function cambiarCampo(
-        evento: ChangeEvent<
-            HTMLInputElement |
-            HTMLSelectElement |
-            HTMLTextAreaElement
-        >
+        evento: ChangeEvent<HTMLInputElement | HTMLSelectElement>
     ) {
         const { name, value } = evento.target;
 
-        setFormulario((formularioAnterior) => ({
-            ...formularioAnterior,
+        setFormulario((anterior) => ({
+            ...anterior,
             [name]: value,
         }));
     }
 
-    async function handleGuardar(
-        evento: FormEvent<HTMLFormElement>
-    ) {
+    async function handleGuardar(evento: FormEvent<HTMLFormElement>) {
         evento.preventDefault();
 
         if (!usuarioId) {
-            alert("Seleccione el usuario que desea editar");
+            setError("Selecciona el usuario que deseas editar.");
             return;
         }
 
         setGuardando(true);
         setError("");
+        setMensaje("");
 
-        const datosActualizados = {
-            ...formulario,
-            nombreCompleto:
-                `${formulario.nombre} ${formulario.apellidos}`.trim(),
-        };
         try {
-            const respuesta = await fetch(
-                `${API_URL}/usuarios/${usuarioId}`,
-                {
-                    method: "PATCH",
-                    headers: {
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify(datosActualizados),
-                }
+            const usuarioActualizado = await actualizarUsuario(
+                Number(usuarioId),
+                formulario
             );
 
-            if (!respuesta.ok) {
-                throw new Error("No se pudo editar el usuario");
-            }
-
-            const usuarioActualizado: Usuario =
-                await respuesta.json();
-
-            setUsuarios((usuariosAnteriores) =>
-                usuariosAnteriores.map((usuario) =>
+            setUsuarios((anteriores) =>
+                anteriores.map((usuario) =>
                     usuario.id === usuarioActualizado.id
                         ? usuarioActualizado
                         : usuario
                 )
             );
 
-            alert("Se ha editado correctamente el usuario");
+            setMensaje("El usuario se actualizó correctamente.");
         } catch (error) {
-            console.error(error);
-            setError("No fue posible editar el usuario");
+            setError(
+                error instanceof Error
+                    ? error.message
+                    : "No fue posible editar el usuario."
+            );
         } finally {
             setGuardando(false);
         }
     }
 
-
     return (
         <div className="Dashboard">
-            <header className="navbar sticky-top bg-dark flex-md-nowrap p-0 shadow" data-bs-theme="dark">
-                <a className="navbar-brand col-md-3 col-lg-2 me-0 px-3 fs-6 text-white" href="/dashboard">
-                    Company name
+            <header
+                className="navbar sticky-top bg-dark flex-md-nowrap p-0 shadow"
+                data-bs-theme="dark"
+            >
+                <a
+                    className="navbar-brand col-md-3 col-lg-2 me-0 px-3 fs-6 text-white"
+                    href="/dashboard"
+                >
+                    Botillería J&C
                 </a>
             </header>
-
-
 
             <div className="container-fluid">
                 <div className="row">
                     <aside className="sidebar border border-right col-md-3 col-lg-2 p-0 bg-body-tertiary">
-                        <div className="offcanvas-md offcanvas-start bg-body-tertiary" tabIndex={-1} id="sidebarMenu"
-                            aria-labelledby="sidebarMenuLabel">
+                        <div
+                            className="offcanvas-md offcanvas-start bg-body-tertiary"
+                            tabIndex={-1}
+                            id="sidebarMenu"
+                            aria-labelledby="sidebarMenuLabel"
+                        >
                             <div className="offcanvas-header">
-                                <h5 className="offcanvas-title" id="sidebarMenuLabel">Company name</h5>
-                                <button type="button" className="btn-close" data-bs-dismiss="offcanvas"
-                                    data-bs-target="#sidebarMenu" aria-label="Close"></button>
+                                <h5
+                                    className="offcanvas-title"
+                                    id="sidebarMenuLabel"
+                                >
+                                    Botillería J&C
+                                </h5>
+                                <button
+                                    type="button"
+                                    className="btn-close"
+                                    data-bs-dismiss="offcanvas"
+                                    data-bs-target="#sidebarMenu"
+                                    aria-label="Cerrar"
+                                />
                             </div>
+
                             <div className="offcanvas-body d-md-flex flex-column p-0 pt-lg-3 overflow-y-auto">
                                 <ul className="nav flex-column">
                                     <li className="nav-item mx-2">
-                                        <a href="/dashboard" className="nav-link nav-menu d-flex gap-2">
-                                            <i className="bi bi-house-fill"></i>
+                                        <a
+                                            href="/dashboard"
+                                            className="nav-link nav-menu d-flex gap-2"
+                                        >
+                                            <i className="bi bi-house-fill" />
                                             Dashboard
                                         </a>
                                     </li>
+
                                     <li className="nav-item mx-2">
-                                        <a className="nav-link nav-menu d-flex gap-2" href="/admin/ordenes">
-                                            <i className="bi bi-file-earmark"></i>
-                                            Ordenes
+                                        <a
+                                            href="/admin/ordenes"
+                                            className="nav-link nav-menu d-flex gap-2"
+                                        >
+                                            <i className="bi bi-file-earmark" />
+                                            Órdenes
                                         </a>
                                     </li>
+
                                     <li className="nav-item mx-2">
-                                        <a className="nav-link nav-menu d-flex gap-2" href="/dashboard_productos">
-                                            <i className="bi bi-cart"></i>
+                                        <a
+                                            href="/dashboard_productos"
+                                            className="nav-link nav-menu d-flex gap-2"
+                                        >
+                                            <i className="bi bi-cart" />
                                             Productos
                                         </a>
                                     </li>
+
                                     <li className="nav-item mx-2">
-                                        <a className="nav-link nav-menu d-flex gap-2" href="/dashboard_categoria">
-                                            <i className="bi bi-list-ul"></i>
+                                        <a
+                                            href="/dashboard_categoria"
+                                            className="nav-link nav-menu d-flex gap-2"
+                                        >
+                                            <i className="bi bi-list-ul" />
                                             Categorías
                                         </a>
                                     </li>
+
                                     <li className="nav-item mx-2">
-                                        <a className="nav-link nav-menu d-flex gap-2 nav-active" href="/dashboard_usuarios">
-                                            <i className="bi bi-people"></i>
+                                        <a
+                                            href="/dashboard_usuarios"
+                                            className="nav-link nav-menu d-flex gap-2 nav-active"
+                                        >
+                                            <i className="bi bi-people" />
                                             Usuarios
                                         </a>
                                     </li>
+
                                     <li className="nav-item mx-2">
-                                        <a className="nav-link nav-menu d-flex gap-2" href="/admin/reportes">
-                                            <i className="bi bi-graph-up"></i>
+                                        <a
+                                            href="/admin/reportes"
+                                            className="nav-link nav-menu d-flex gap-2"
+                                        >
+                                            <i className="bi bi-graph-up" />
                                             Reportes
                                         </a>
                                     </li>
@@ -263,28 +246,23 @@ export default function Dashboard_Usuario_Editar() {
                                 <hr className="my-3" />
 
                                 <ul className="nav flex-column mb-auto">
-                                    <li className="nav-item mx-2">
-                                        <a className="nav-link nav-menu d-flex gap-2" href="/admin/perfil">
-                                            <i className="bi bi-person-circle"></i>
-                                            Perfil
-                                        </a>
-                                    </li>
-                                </ul>
-
-                                <hr className="my-3" />
-
-
-                                <ul className="nav flex-column mb-auto">
                                     <li className="nav-item mt-2 mx-2">
-                                        <a className="mx-4 text-center d-flex gap-2 btn btn-dark" href="/">
-                                            <i className="bi bi-shop"></i>
+                                        <a
+                                            className="mx-4 text-center d-flex gap-2 btn btn-dark"
+                                            href="/"
+                                        >
+                                            <i className="bi bi-shop" />
                                             <strong>Tienda</strong>
                                         </a>
                                     </li>
+
                                     <li className="nav-item mt-2 mx-2">
-                                        <a className="mx-4 text-center d-flex gap-2 btn btn-danger" href="/inicioSesion">
-                                            <i className="bi bi-door-closed"></i>
-                                            Cerrar Sesión
+                                        <a
+                                            className="mx-4 text-center d-flex gap-2 btn btn-danger"
+                                            href="/auth/logout"
+                                        >
+                                            <i className="bi bi-door-closed" />
+                                            Cerrar sesión
                                         </a>
                                     </li>
                                 </ul>
@@ -294,25 +272,35 @@ export default function Dashboard_Usuario_Editar() {
 
                     <main className="col-md-9 ms-sm-auto col-lg-10 px-md-4 mb-3">
                         <div className="mt-4">
-                            <div className="col-sm-12">
-                                <h4>
-                                    <a href="/dashboard_usuarios" className="text-secondary me-2 decoration-none">
-                                        <i className="bi bi-arrow-left-circle-fill"></i>
-                                    </a>
-                                    Editar Usuarios
-                                </h4>
-                            </div>
+                            <h4>
+                                <a
+                                    href="/dashboard_usuarios"
+                                    className="text-secondary me-2"
+                                >
+                                    <i className="bi bi-arrow-left-circle-fill" />
+                                </a>
+                                Editar usuarios
+                            </h4>
+
                             <div className="card text-start">
                                 <div className="card-body">
-                                    <h4 className="card-title">Edición de usuario</h4>
+                                    <h4 className="card-title">
+                                        Edición de usuario
+                                    </h4>
 
                                     <p className="card-text">
-                                        Seleccione un usuario y modifique sus datos.
+                                        Selecciona un usuario y modifica sus datos.
                                     </p>
 
                                     {error && (
-                                        <div className="alert alert-danger">
+                                        <div className="alert alert-danger" role="alert">
                                             {error}
+                                        </div>
+                                    )}
+
+                                    {mensaje && (
+                                        <div className="alert alert-success" role="status">
+                                            {mensaje}
                                         </div>
                                     )}
 
@@ -322,7 +310,7 @@ export default function Dashboard_Usuario_Editar() {
                                                 htmlFor="usuarioSeleccionado"
                                                 className="form-label"
                                             >
-                                                Usuario que desea editar
+                                                Usuario que deseas editar
                                                 <small className="text-danger">*</small>
                                             </label>
 
@@ -337,40 +325,33 @@ export default function Dashboard_Usuario_Editar() {
                                                 <option value="" disabled>
                                                     {cargando
                                                         ? "Cargando usuarios..."
-                                                        : "Seleccione un usuario"}
+                                                        : "Selecciona un usuario"}
                                                 </option>
 
                                                 {usuarios.map((usuario) => (
-                                                    <option key={usuario.id} value={usuario.id}>
-                                                        {usuario.nombreCompleto ??
-                                                            `${usuario.nombre ?? ""} ${usuario.apellidos ?? ""
-                                                                }`.trim() ??
-                                                            usuario.correo}
+                                                    <option
+                                                        key={usuario.id}
+                                                        value={String(usuario.id)}
+                                                    >
+                                                        {usuario.nombre} — {usuario.email}
                                                     </option>
                                                 ))}
                                             </select>
+
+                                            {!cargando && usuarios.length === 0 && (
+                                                <small className="form-text">
+                                                    No hay usuarios vinculados a Auth0 para editar.
+                                                </small>
+                                            )}
                                         </div>
 
                                         <div className="row">
-                                            <div className="col-md-4 mb-3">
-                                                <label htmlFor="run" className="form-label">
-                                                    RUN
-                                                </label>
-
-                                                <input
-                                                    type="text"
-                                                    id="run"
-                                                    name="run"
-                                                    className="form-control"
-                                                    value={formulario.run}
-                                                    onChange={cambiarCampo}
-                                                    placeholder="Ej.: 11111111K"
-                                                />
-                                            </div>
-
-                                            <div className="col-md-4 mb-3">
-                                                <label htmlFor="nombre" className="form-label">
-                                                    Nombre
+                                            <div className="col-md-6 mb-3">
+                                                <label
+                                                    htmlFor="nombre"
+                                                    className="form-label"
+                                                >
+                                                    Nombre completo
                                                     <small className="text-danger">*</small>
                                                 </label>
 
@@ -381,85 +362,39 @@ export default function Dashboard_Usuario_Editar() {
                                                     className="form-control"
                                                     value={formulario.nombre}
                                                     onChange={cambiarCampo}
-                                                    required
-                                                />
-                                            </div>
-
-                                            <div className="col-md-4 mb-3">
-                                                <label
-                                                    htmlFor="apellidos"
-                                                    className="form-label"
-                                                >
-                                                    Apellidos
-                                                    <small className="text-danger">*</small>
-                                                </label>
-
-                                                <input
-                                                    type="text"
-                                                    id="apellidos"
-                                                    name="apellidos"
-                                                    className="form-control"
-                                                    value={formulario.apellidos}
-                                                    onChange={cambiarCampo}
+                                                    disabled={!usuarioId || guardando}
                                                     required
                                                 />
                                             </div>
 
                                             <div className="col-md-6 mb-3">
-                                                <label htmlFor="correo" className="form-label">
-                                                    Correo
+                                                <label
+                                                    htmlFor="email"
+                                                    className="form-label"
+                                                >
+                                                    Correo electrónico
                                                     <small className="text-danger">*</small>
                                                 </label>
 
                                                 <input
                                                     type="email"
-                                                    id="correo"
-                                                    name="correo"
+                                                    id="email"
+                                                    name="email"
                                                     className="form-control"
-                                                    value={formulario.correo}
+                                                    value={formulario.email}
                                                     onChange={cambiarCampo}
+                                                    disabled={!usuarioId || guardando}
                                                     required
                                                 />
                                             </div>
 
-                                            <div className="col-md-4 mb-3">
+                                            <div className="col-md-6 mb-3">
                                                 <label
-                                                    htmlFor="fechaNacimiento"
+                                                    htmlFor="rol"
                                                     className="form-label"
                                                 >
-                                                    Fecha de nacimiento
-                                                </label>
-
-                                                <input
-                                                    type="date"
-                                                    id="fechaNacimiento"
-                                                    name="fechaNacimiento"
-                                                    className="form-control"
-                                                    value={formulario.fechaNacimiento}
-                                                    onChange={cambiarCampo}
-                                                />
-                                            </div>
-
-                                            <div className="col-md-4 mb-3">
-                                                <label htmlFor="tipo" className="form-label">
-                                                    Tipo de usuario
-                                                </label>
-
-                                                <select
-                                                    id="tipo"
-                                                    name="tipo"
-                                                    className="form-select"
-                                                    value={formulario.tipo}
-                                                    onChange={cambiarCampo}
-                                                >
-                                                    <option value="CLIENTE">Cliente</option>
-                                                    <option value="TRABAJADOR">Trabajador</option>
-                                                </select>
-                                            </div>
-
-                                            <div className="col-md-4 mb-3">
-                                                <label htmlFor="rol" className="form-label">
                                                     Rol
+                                                    <small className="text-danger">*</small>
                                                 </label>
 
                                                 <select
@@ -468,117 +403,13 @@ export default function Dashboard_Usuario_Editar() {
                                                     className="form-select"
                                                     value={formulario.rol}
                                                     onChange={cambiarCampo}
+                                                    disabled={!usuarioId || guardando}
+                                                    required
                                                 >
                                                     <option value="CLIENTE">Cliente</option>
                                                     <option value="VENDEDOR">Vendedor</option>
-                                                    <option value="ADMINISTRADOR">
-                                                        Administrador
-                                                    </option>
+                                                    <option value="ADMIN">Administrador</option>
                                                 </select>
-                                            </div>
-                                        </div>
-
-                                        <hr />
-
-                                        <h4 className="card-title">
-                                            Dirección de entrega
-                                        </h4>
-
-                                        <div className="row">
-                                            <div className="col-md-6 mb-3">
-                                                <label htmlFor="calle" className="form-label">
-                                                    Calle
-                                                </label>
-
-                                                <input
-                                                    type="text"
-                                                    id="calle"
-                                                    name="calle"
-                                                    className="form-control"
-                                                    value={formulario.calle}
-                                                    onChange={cambiarCampo}
-                                                />
-                                            </div>
-
-                                            <div className="col-md-6 mb-3">
-                                                <label
-                                                    htmlFor="departamento"
-                                                    className="form-label"
-                                                >
-                                                    Departamento
-                                                </label>
-
-                                                <input
-                                                    type="text"
-                                                    id="departamento"
-                                                    name="departamento"
-                                                    className="form-control"
-                                                    value={formulario.departamento}
-                                                    onChange={cambiarCampo}
-                                                />
-                                            </div>
-
-                                            <div className="col-md-6 mb-3">
-                                                <label htmlFor="region" className="form-label">
-                                                    Región
-                                                </label>
-
-                                                <select
-                                                    id="region"
-                                                    name="region"
-                                                    className="form-select"
-                                                    value={formulario.region}
-                                                    onChange={cambiarCampo}
-                                                >
-                                                    <option value="">Seleccione una región</option>
-                                                    <option value="Metropolitana">
-                                                        Metropolitana
-                                                    </option>
-                                                    <option value="Valparaíso">Valparaíso</option>
-                                                    <option value="O'Higgins">O&apos;Higgins</option>
-                                                </select>
-                                            </div>
-
-                                            <div className="col-md-6 mb-3">
-                                                <label htmlFor="comuna" className="form-label">
-                                                    Comuna
-                                                </label>
-
-                                                <select
-                                                    id="comuna"
-                                                    name="comuna"
-                                                    className="form-select"
-                                                    value={formulario.comuna}
-                                                    onChange={cambiarCampo}
-                                                >
-                                                    <option value="">Seleccione una comuna</option>
-                                                    <option value="Maipú">Maipú</option>
-                                                    <option value="Cerrillos">Cerrillos</option>
-                                                    <option value="Santiago">Santiago</option>
-                                                    <option value="Cerro Navia">Cerro Navia</option>
-                                                    <option value="Valparaíso">Valparaíso</option>
-                                                    <option value="Viña del Mar">
-                                                        Viña del Mar
-                                                    </option>
-                                                </select>
-                                            </div>
-
-                                            <div className="col-12 mb-3">
-                                                <label
-                                                    htmlFor="indicaciones"
-                                                    className="form-label"
-                                                >
-                                                    Indicaciones para la entrega
-                                                </label>
-
-                                                <textarea
-                                                    id="indicaciones"
-                                                    name="indicaciones"
-                                                    className="form-control"
-                                                    rows={3}
-                                                    value={formulario.indicaciones}
-                                                    onChange={cambiarCampo}
-                                                />
                                             </div>
                                         </div>
 
@@ -588,7 +419,9 @@ export default function Dashboard_Usuario_Editar() {
                                                 className="btn btn-primary"
                                                 disabled={!usuarioId || guardando}
                                             >
-                                                {guardando ? "Guardando..." : "Guardar cambios"}
+                                                {guardando
+                                                    ? "Guardando..."
+                                                    : "Guardar cambios"}
                                             </button>
                                         </div>
                                     </form>
@@ -599,6 +432,5 @@ export default function Dashboard_Usuario_Editar() {
                 </div>
             </div>
         </div>
-    )
+    );
 }
-

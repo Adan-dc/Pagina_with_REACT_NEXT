@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-
+import { fetchOrdenes } from "@/lib/ordenesApi";
 type Orden = {
     id: string;
     codigo: string;
@@ -17,7 +17,7 @@ export default function Ordenes() {
     const [error, setError] = useState("");
 
     useEffect(() => {
-        fetch("http://localhost:3001/ordenes")
+        fetchOrdenes()
             .then((respuesta) => {
                 if (!respuesta.ok) {
                     throw new Error("Error al cargar órdenes");
@@ -81,17 +81,6 @@ export default function Ordenes() {
                                                 <a href="/admin/reportes" className="nav-link nav-menu d-flex gap-2">
                                                     <i className="bi bi-graph-up"></i>
                                                     Reportes
-                                                </a>
-                                            </li>
-                                        </ul>
-
-                                        <hr className="my-3" />
-
-                                        <ul className="nav flex-column mb-auto">
-                                            <li className="nav-item mx-2">
-                                                <a href="/admin/perfil" className="nav-link nav-menu d-flex gap-2">
-                                                    <i className="bi bi-person-circle"></i>
-                                                    Perfil
                                                 </a>
                                             </li>
                                         </ul>

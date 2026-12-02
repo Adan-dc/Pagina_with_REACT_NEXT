@@ -1,40 +1,24 @@
 "use client";
 
 import { useEffect, useState } from "react";
-
-interface Usuario {
-    id: string;
-    nombreCompleto: string;
-    correo: string;
-    telefono: string;
-    tipo: "TRABAJADOR" | "CLIENTE";
-    rol: "ADMINISTRADOR" | "VENDEDOR" | "CLIENTE";
-  }
-  
-  const API_URL =
-    process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
+import {
+    obtenerUsuarios,
+    type UsuarioListado,
+} from "../acciones";
 
 export default function Dashboard_Listado_Usuarios() {
-    const [clientes, setClientes] = useState<Usuario[]>([]);
+    const [clientes, setClientes] = useState<UsuarioListado[]>([]);
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
     
     useEffect(() => {
       async function cargarClientes() {
         try {
-          const respuesta = await fetch(
-            `${API_URL}/usuarios?tipo=CLIENTE`
+          const datos = await obtenerUsuarios();
+    
+          setClientes(
+            datos.filter((usuario) => usuario.rol === "CLIENTE")
           );
-    
-          if (!respuesta.ok) {
-            throw new Error(
-              "No se pudieron obtener los clientes"
-            );
-          }
-    
-          const datos: Usuario[] = await respuesta.json();
-    
-          setClientes(datos);
         } catch (error) {
           console.error(error);
           setError("No fue posible conectarse con la API");
@@ -50,7 +34,7 @@ export default function Dashboard_Listado_Usuarios() {
       <div className="Dashboard">
         <header className="navbar sticky-top bg-dark flex-md-nowrap p-0 shadow" data-bs-theme="dark">
           <a className="navbar-brand col-md-3 col-lg-2 me-0 px-3 fs-6 text-white" href="/dashboard">
-            Company name
+            Botilleria J&C
           </a>
         </header>
 
@@ -75,7 +59,7 @@ export default function Dashboard_Listado_Usuarios() {
                                   </a>
                               </li>
                               <li className="nav-item mx-2">
-                                  <a className="nav-link nav-menu d-flex gap-2" href="/dashboard_productos">
+                                  <a className="nav-link nav-menu d-flex gap-2" href="/admin/ordenes">
                                       <i className="bi bi-file-earmark"></i>
                                       Ordenes
                                   </a>
@@ -99,7 +83,7 @@ export default function Dashboard_Listado_Usuarios() {
                                   </a>
                               </li>
                               <li className="nav-item mx-2">
-                                  <a className="nav-link nav-menu d-flex gap-2" href="/admin/reporte/index.html">
+                                  <a className="nav-link nav-menu d-flex gap-2" href="/admin/reportes">
                                       <i className="bi bi-graph-up"></i>
                                       Reportes
                                   </a>
@@ -109,18 +93,6 @@ export default function Dashboard_Listado_Usuarios() {
                           <hr className="my-3"/>
   
                           <ul className="nav flex-column mb-auto">
-                              <li className="nav-item mx-2">
-                                  <a className="nav-link nav-menu d-flex gap-2" href="/admin/perfil/index.html">
-                                      <i className="bi bi-person-circle"></i>
-                                      Perfil
-                                  </a>
-                              </li>
-                          </ul>
-  
-                          <hr className="my-3"/>
-  
-  
-                          <ul className="nav flex-column mb-auto">
                               <li className="nav-item mt-2 mx-2">
                                   <a className="mx-4 text-center d-flex gap-2 btn btn-dark" href="/">
                                       <i className="bi bi-shop"></i>
@@ -128,7 +100,7 @@ export default function Dashboard_Listado_Usuarios() {
                                   </a>
                               </li>
                               <li className="nav-item mt-2 mx-2">
-                                  <a className="mx-4 text-center d-flex gap-2 btn btn-danger" href="/inicioSesion">
+                                  <a className="mx-4 text-center d-flex gap-2 btn btn-danger" href="/auth/logout">
                                       <i className="bi bi-door-closed"></i>
                                       Cerrar Sesión
                                   </a>
@@ -150,10 +122,7 @@ export default function Dashboard_Listado_Usuarios() {
                             <a className="nav-link nav-menu active" href="/dashboard_usuarios/listado_usuarios">Listado de usuarios</a>
                         </li>
                         <li className="nav-item">
-                            <a className="nav-link nav-menu" href="/dashboard_usuarios/nuevo">Nuevo usuario</a>
-                        </li>
-                        <li className="nav-item">
-                            <a className="nav-link nav-menu" href="/dashboard_usuarios/nuevo_admin">Nuevo usuario ADMIN</a>
+                            <a className="nav-link nav-menu" href="/dashboard_usuarios/editar">Editar usuarios</a>
                         </li>
                     </ul>
                     <div className="card text-start">
@@ -165,21 +134,20 @@ export default function Dashboard_Listado_Usuarios() {
                                             <th scope="col">#</th>
                                             <th scope="col">Nombre Completo</th>
                                             <th scope="col">Correo Electrónico</th>
-                                            <th scope="col">Teléfono</th>
-                                            <th scope="col">Tipo</th>
+                                            <th scope="col">Rol</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {cargando ? (
                                             <tr>
-                                            <td colSpan={5} className="text-center py-4">
+                                            <td colSpan={4} className="text-center py-4">
                                                 Cargando clientes...
                                             </td>
                                             </tr>
                                         ) : error ? (
                                             <tr>
                                             <td
-                                                colSpan={5}
+                                                colSpan={4}
                                                 className="text-center text-danger py-4"
                                             >
                                                 {error}
@@ -188,7 +156,7 @@ export default function Dashboard_Listado_Usuarios() {
                                         ) : clientes.length === 0 ? (
                                             <tr>
                                             <td
-                                                colSpan={5}
+                                                colSpan={4}
                                                 className="text-center text-secondary py-4"
                                             >
                                                 No existen clientes registrados
@@ -199,11 +167,9 @@ export default function Dashboard_Listado_Usuarios() {
                                             <tr key={cliente.id}>
                                                 <th>{posicion + 1}</th>
 
-                                                <td>{cliente.nombreCompleto}</td>
+                                                <td>{cliente.nombre}</td>
 
-                                                <td>{cliente.correo}</td>
-
-                                                <td>{cliente.telefono}</td>
+                                                <td>{cliente.email}</td>
 
                                                 <td>
                                                 <span className="badge bg-warning text-dark">

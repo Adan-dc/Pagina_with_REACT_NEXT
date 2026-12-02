@@ -1,3 +1,56 @@
+import { Suspense } from "react";
+
+interface Categoria {
+    id: number;
+    nombre: string;
+    descripcion: string;
+}
+
+interface Producto {
+    id: number;
+    categoriaid: number | null;
+}
+
+async function FilasCategorias() {
+    let categorias: Categoria[];
+    try {
+        const respuesta = await fetch("http://localhost:8084/api/categorias", {
+            cache: "no-store"
+        });
+        if (!respuesta.ok) throw new Error("Error al cargar categorías");
+        categorias = await respuesta.json();
+    } catch {
+        return <tr><td colSpan={4} className="text-danger">No se pudieron cargar las categorías.</td></tr>;
+    }
+
+    if (categorias.length === 0) {
+        return <tr><td colSpan={4}>No hay categorías registradas.</td></tr>;
+    }
+
+    let productos: Producto[] | null = null;
+    try {
+        const respuesta = await fetch("http://localhost:8085/api/v1/productos", {
+            cache: "no-store"
+        });
+        if (respuesta.ok) productos = await respuesta.json();
+    } catch {
+        // Si productos está apagado, no mostrar un cero incorrecto.
+    }
+
+    return (
+        <>
+            {categorias.map(categoria => (
+                <tr key={categoria.id}>
+                    <th scope="row">{categoria.id}</th>
+                    <td>{categoria.nombre}</td>
+                    <td>{productos === null ? "No disponible" : productos.filter(p => p.categoriaid === categoria.id).length}</td>
+                    <td>{categoria.descripcion}</td>
+                </tr>
+            ))}
+        </>
+    );
+}
+
 export default function Dashboard_Categoria() {
     return (
       <div className="Dashboard">
@@ -34,7 +87,7 @@ export default function Dashboard_Categoria() {
                                   </a>
                               </li>
                               <li className="nav-item mx-2">
-                                  <a className="nav-link nav-menu d-flex gap-2" href="dashboard_productos">
+                                  <a className="nav-link nav-menu d-flex gap-2" href="/dashboard_productos">
                                       <i className="bi bi-cart"></i>
                                       Productos
                                   </a>
@@ -60,19 +113,6 @@ export default function Dashboard_Categoria() {
                           </ul>
   
                           <hr className="my-3"/>
-  
-                          <ul className="nav flex-column mb-auto">
-                              <li className="nav-item mx-2">
-                                  <a className="nav-link nav-menu d-flex gap-2" href="/admin/perfil">
-                                      <i className="bi bi-person-circle"></i>
-                                      Perfil
-                                  </a>
-                              </li>
-                          </ul>
-  
-                          <hr className="my-3"/>
-  
-  
                           <ul className="nav flex-column mb-auto">
                               <li className="nav-item mt-2 mx-2">
                                   <a className="mx-4 text-center d-flex gap-2 btn btn-dark" href="/">
@@ -81,7 +121,7 @@ export default function Dashboard_Categoria() {
                                   </a>
                               </li>
                               <li className="nav-item mt-2 mx-2">
-                                  <a className="mx-4 text-center d-flex gap-2 btn btn-danger" href="/inicioSesion">
+                                  <a className="mx-4 text-center d-flex gap-2 btn btn-danger" href="/auth/logout">
                                       <i className="bi bi-door-closed"></i>
                                       Cerrar Sesión
                                   </a>
@@ -112,106 +152,17 @@ export default function Dashboard_Categoria() {
                                 <table className="table table-striped table-sm table-hover">
                                     <thead>
                                         <tr>
-                                            <th scope="col">#</th>
-                                            <th scope="col">Categoria</th>
+                                            <th scope="col">ID</th>
+                                            <th scope="col">Categoría</th>
                                             <th scope="col">Cantidad de productos</th>
-                                            <th scope="col">Disponible</th>
-                                            <th scope="col">Descripcion</th>
+                                            <th scope="col">Descripción</th>
                                         </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr>
-                                            <th scope="row">1</th>
-                                            <td>Cerveza</td>
-                                            <td>30</td>
-                                            <td>true</td>
-                                            <td>23/10/26</td>
-                                        </tr>
-                                        <tr>
-                                            <th scope="row">2</th>
-                                            <td>Cerveza</td>
-                                            <td>30</td>
-                                            <td>true</td>
-                                            <td>23/10/26</td>
-                                        </tr>
-                                        <tr>
-                                            <th scope="row">3</th>
-                                            <td>Cerveza</td>
-                                            <td>30</td>
-                                            <td>true</td>
-                                            <td>23/10/26</td>
-                                        </tr>
-                                        <tr>
-                                            <th scope="row">4</th>
-                                            <td>Cerveza</td>
-                                            <td>30</td>
-                                            <td>true</td>
-                                            <td>23/10/26</td>
-                                        </tr>
-                                        <tr>
-                                            <th scope="row">5</th>
-                                            <td>Cerveza</td>
-                                            <td>30</td>
-                                            <td>true</td>
-                                            <td>23/10/26</td>
-                                        </tr>
-                                        <tr>
-                                            <th scope="row">6</th>
-                                            <td>Cerveza</td>
-                                            <td>30</td>
-                                            <td>true</td>
-                                            <td>23/10/26</td>
-                                        </tr>
-                                        <tr>
-                                            <th scope="row">7</th>
-                                            <td>Cerveza</td>
-                                            <td>30</td>
-                                            <td>true</td>
-                                            <td>23/10/26</td>
-                                        </tr>
-                                        <tr>
-                                            <th scope="row">8</th>
-                                            <td>Cerveza</td>
-                                            <td>30</td>
-                                            <td>true</td>
-                                            <td>23/10/26</td>
-                                        </tr>
-                                        <tr>
-                                            <th scope="row">9</th>
-                                            <td>Cerveza</td>
-                                            <td>30</td>
-                                            <td>true</td>
-                                            <td>23/10/26</td>
-                                        </tr>
-                                        <tr>
-                                            <th scope="row">10</th>
-                                            <td>Cerveza</td>
-                                            <td>30</td>
-                                            <td>true</td>
-                                            <td>23/10/26</td>
-                                        </tr>
-                                        <tr>
-                                            <th scope="row">11</th>
-                                            <td>Cerveza</td>
-                                            <td>30</td>
-                                            <td>true</td>
-                                            <td>23/10/26</td>
-                                        </tr>
-                                        <tr>
-                                            <th scope="row">12</th>
-                                            <td>Cerveza</td>
-                                            <td>30</td>
-                                            <td>true</td>
-                                            <td>23/10/26</td>
-                                        </tr>
-                                        <tr>
-                                            <th scope="row">13</th>
-                                            <td>Cerveza</td>
-                                            <td>30</td>
-                                            <td>true</td>
-                                            <td>23/10/26</td>
-                                        </tr>
-                                    </tbody>
+                                        </thead>
+                                        <tbody>
+                                            <Suspense fallback={<tr><td colSpan={4}>Cargando categorías...</td></tr>}>
+                                                <FilasCategorias />
+                                            </Suspense>
+                                        </tbody>
                                 </table>
                             </div>
                         </div>
@@ -221,6 +172,5 @@ export default function Dashboard_Categoria() {
           </div>
         </div>
       </div>
-    )
-  }
-  
+    );
+}

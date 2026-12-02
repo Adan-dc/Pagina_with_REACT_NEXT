@@ -1,6 +1,5 @@
-
 "use client";
-
+import { fetchOrden } from "@/lib/ordenesApi";
 import { useEffect, useState, Suspense } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
@@ -28,29 +27,16 @@ type Orden = {
     indicaciones?: string;
     productos?: ProductoComprado[];
 };
-type Usuario = {
-    id: string;
-    nombreCompleto: string;
-    correo: string;
-    telefono: string;
-    tipo: string;
-};
 function DetalleBoleta() {
     const params = useParams();
     const id = params.id;
 
     const [orden, setOrden] = useState<Orden | null>(null);
     const [error, setError] = useState("");
-    const [usuario, setUsuario] = useState<Usuario | null>(null);
     useEffect(() => {
     if (!id) return;
 
-    fetch("http://localhost:3001/usuarios/11")
-        .then((respuesta) => respuesta.json())
-        .then((datos) => setUsuario(datos))
-        .catch(() => console.log("No se pudo cargar el usuario"));
-
-    fetch(`http://localhost:3001/ordenes/${id}`)
+    fetchOrden(String(id))
         .then((respuesta) => {
             if (!respuesta.ok) {
                 throw new Error("No se encontró la orden");
@@ -118,16 +104,6 @@ function DetalleBoleta() {
                                         </li>
                                     </ul>
 
-                                    <hr className="my-3" />
-
-                                    <ul className="nav flex-column mb-auto">
-                                        <li className="nav-item mx-2">
-                                            <a href="/admin/perfil" className="nav-link nav-menu d-flex gap-2">
-                                                <i className="bi bi-person-circle"></i>
-                                                Perfil
-                                            </a>
-                                        </li>
-                                    </ul>
 
                                     <hr className="my-3" />
 
@@ -193,17 +169,13 @@ function DetalleBoleta() {
                                                             <div className="card-body">
                                                                 <h5 className="card-title">Datos del cliente</h5>
 
-                                                                <p className="text-muted small">
-                                                                    Cliente de ejemplo de la API
-                                                                </p>
-
                                                                 <div className="row">
                                                                     <div className="col-12 col-md-4 mb-3">
                                                                         <label className="form-label">Nombre</label>
                                                                         <input
                                                                             type="text"
                                                                             className="form-control"
-                                                                            value={usuario?.nombreCompleto.split(" ")[0] || ""}
+                                                                            value={orden?.nombre || ""}
                                                                             disabled
                                                                             readOnly
                                                                         />
@@ -214,7 +186,7 @@ function DetalleBoleta() {
                                                                         <input
                                                                             type="text"
                                                                             className="form-control"
-                                                                            value={usuario?.nombreCompleto.split(" ").slice(1).join(" ") || ""}
+                                                                            value={orden?.apellidos || ""}
                                                                             disabled
                                                                             readOnly
                                                                         />
@@ -225,18 +197,7 @@ function DetalleBoleta() {
                                                                         <input
                                                                             type="email"
                                                                             className="form-control"
-                                                                            value={usuario?.correo || ""}
-                                                                            disabled
-                                                                            readOnly
-                                                                        />
-                                                                    </div>
-
-                                                                    <div className="col-12 col-md-4 mb-3">
-                                                                        <label className="form-label">Teléfono</label>
-                                                                        <input
-                                                                            type="text"
-                                                                            className="form-control"
-                                                                            value={usuario?.telefono || ""}
+                                                                            value={orden?.correo || ""}
                                                                             disabled
                                                                             readOnly
                                                                         />

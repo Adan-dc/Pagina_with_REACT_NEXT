@@ -119,17 +119,6 @@ export default function Dashboard_Usuario() {
   
                           <hr className="my-3"/>
   
-                          <ul className="nav flex-column mb-auto">
-                              <li className="nav-item mx-2">
-                                  <a className="nav-link nav-menu d-flex gap-2" href="/admin/perfil">
-                                      <i className="bi bi-person-circle"></i>
-                                      Perfil
-                                  </a>
-                              </li>
-                          </ul>
-  
-                          <hr className="my-3"/>
-  
   
                           <ul className="nav flex-column mb-auto">
                               <li className="nav-item mt-2 mx-2">

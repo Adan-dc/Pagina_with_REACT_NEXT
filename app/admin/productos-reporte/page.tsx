@@ -5,169 +5,39 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Chart from "chart.js/auto";
 
-type Producto = {
-    id: string;
-    nombre: string;
-    categoria: string;
-    stock: number;
-};
+type Producto = { id: string; nombre: string; categoria: string; categoriaid: number | null; stock: number; stockRegistrado: boolean; stockCritico: number | null };
 
 export default function ReporteProductos() {
     const [productos, setProductos] = useState<Producto[]>([]);
+    const [categoriasRegistradas, setCategoriasRegistradas] = useState<{id:number; nombre:string}[]>([]);
     const [error, setError] = useState("");
-
+    const [cargando, setCargando] = useState(true);
     const graficoBarras = useRef<HTMLCanvasElement>(null);
-    const graficoLineas = useRef<HTMLCanvasElement>(null);
     const graficoCircular = useRef<HTMLCanvasElement>(null);
-    const graficoRadar = useRef<HTMLCanvasElement>(null);
-
-
     useEffect(() => {
-        async function obtenerProductos() {
-            try {
-                const respuesta = await fetch(
-                    "http://localhost:3001/productos"
-                );
-
-                if (!respuesta.ok) {
-                    throw new Error("Error al obtener productos");
-                }
-
-                const datos: Producto[] = await respuesta.json();
-                setProductos(datos);
-            } catch {
-                setError("No se pudieron cargar los productos de la API.");
-            }
-        }
-
-        obtenerProductos();
+        fetch("/api/catalogo", {cache:"no-store"})
+            .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+            .then(data => { setProductos(data.productos); setCategoriasRegistradas(data.categorias); })
+            .catch(() => setError("No se pudieron cargar los datos reales."))
+            .finally(() => setCargando(false));
     }, []);
-
     useEffect(() => {
-        if (productos.length === 0) return;
-
+        if (cargando || error) return;
         const graficos: Chart[] = [];
-
-        const primerosProductos = productos.slice(0, 5);
-        const nombres = primerosProductos.map(
-            (producto) => producto.nombre
-        );
-
-        const categorias = [
-            ...new Set(productos.map(
-                (producto) => producto.categoria
-            ))
-        ].slice(0, 5);
-
-        const colores = [
-            "rgba(54, 162, 235, 0.6)",
-            "rgba(75, 192, 192, 0.6)",
-            "rgba(255, 206, 86, 0.6)",
-            "rgba(231, 76, 60, 0.6)",
-            "rgba(153, 102, 255, 0.6)"
-        ];
-
-        if (graficoBarras.current) {
-            graficos.push(new Chart(graficoBarras.current, {
-                type: "bar",
-                data: {
-                    labels: nombres,
-                    datasets: [{
-                        label: "Ventas de ejemplo",
-                        data: [150, 200, 180, 300, 120].slice(
-                            0, nombres.length
-                        ),
-                        backgroundColor: colores
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    scales: {
-                        y: { beginAtZero: true }
-                    }
-                }
-            }));
-        }
-
-        if (graficoLineas.current) {
-            graficos.push(new Chart(graficoLineas.current, {
-                type: "line",
-                data: {
-                    labels: [
-                        "Enero", "Febrero", "Marzo", "Abril",
-                        "Mayo", "Junio", "Julio", "Agosto",
-                        "Septiembre", "Octubre", "Noviembre",
-                        "Diciembre"
-                    ],
-                    datasets: [{
-                        label: "Ventas mensuales de ejemplo",
-                        data: [
-                            30, 45, 60, 50, 70, 80,
-                            90, 100, 95, 110, 130, 140
-                        ],
-                        borderColor: "rgba(54, 162, 235, 1)",
-                        tension: 0.1
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    scales: {
-                        y: { beginAtZero: true }
-                    }
-                }
-            }));
-        }
-
-        if (graficoCircular.current) {
-            graficos.push(new Chart(graficoCircular.current, {
-                type: "pie",
-                data: {
-                    labels: categorias,
-                    datasets: [{
-                        label: "Ventas de ejemplo",
-                        data: [250, 150, 180, 120, 100].slice(
-                            0, categorias.length
-                        ),
-                        backgroundColor: colores
-                    }]
-                },
-                options: {
-                    responsive: true
-                }
-            }));
-        }
-
-
-        if (graficoRadar.current) {
-            graficos.push(new Chart(graficoRadar.current, {
-                type: "radar",
-                data: {
-                    labels: nombres,
-                    datasets: [{
-                        label: "Popularidad de ejemplo",
-                        data: [80, 90, 85, 95, 70].slice(
-                            0, nombres.length
-                        ),
-                        backgroundColor: "rgba(54, 162, 235, 0.2)",
-                        borderColor: "rgba(54, 162, 235, 1)"
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    scales: {
-                        r: {
-                            suggestedMin: 0,
-                            suggestedMax: 100
-                        }
-                    }
-                }
-            }));
-        }
-
-        return () => {
-            graficos.forEach((grafico) => grafico.destroy());
-        };
-    }, [productos]);
+        const colores = ["#36a2eb", "#4bc0c0", "#ffce56", "#e74c3c", "#9966ff"];
+        const conInventario = productos.filter(p => p.stockRegistrado);
+        const grupos = categoriasRegistradas.map(c => ({nombre:c.nombre, cantidad:productos.filter(p => p.categoriaid === c.id).length}));
+        const sinCategoria = productos.filter(p => !categoriasRegistradas.some(c => c.id === p.categoriaid)).length;
+        if (sinCategoria) grupos.push({nombre:"Sin categoría",cantidad:sinCategoria});
+        if (graficoBarras.current) graficos.push(new Chart(graficoBarras.current, {
+            type: "bar", data: { labels: conInventario.map(p => p.nombre), datasets: [{label:"Stock disponible", data:conInventario.map(p => p.stock), backgroundColor:colores}] },
+            options: {responsive:true, scales:{y:{beginAtZero:true}}}
+        }));
+        if (graficoCircular.current) graficos.push(new Chart(graficoCircular.current, {
+            type: "pie", data: { labels: grupos.map(g => g.nombre), datasets: [{label:"Productos por categoría", data:grupos.map(g => g.cantidad), backgroundColor:colores}] }, options:{responsive:true}
+        }));
+        return () => { graficos.forEach(g => g.destroy()); };
+    }, [productos, categoriasRegistradas, cargando, error]);
 
     return (
         <div className="Dashboard">
@@ -235,17 +105,6 @@ export default function ReporteProductos() {
                                     <hr className="my-3" />
 
                                     <ul className="nav flex-column mb-auto">
-                                        <li className="nav-item mx-2">
-                                            <a href="/admin/perfil" className="nav-link nav-menu d-flex gap-2">
-                                                <i className="bi bi-person-circle"></i>
-                                                Perfil
-                                            </a>
-                                        </li>
-                                    </ul>
-
-                                    <hr className="my-3" />
-
-                                    <ul className="nav flex-column mb-auto">
                                         <li className="nav-item mt-2 mx-2">
                                             <a href="/" className="mx-4 text-center d-flex gap-2 btn btn-dark">
                                                 <i className="bi bi-shop"></i>
@@ -253,7 +112,7 @@ export default function ReporteProductos() {
                                             </a>
                                         </li>
                                         <li className="nav-item mt-2 mx-2">
-                                            <a href="/inicioSesion" className="mx-4 text-center d-flex gap-2 btn btn-danger">
+                                            <a href="/auth/logout" className="mx-4 text-center d-flex gap-2 btn btn-danger">
                                                 <i className="bi bi-door-closed"></i>
                                                 Cerrar Sesión
                                             </a>
@@ -266,7 +125,7 @@ export default function ReporteProductos() {
 
                         <div className="mt-4">
                             <h4 className="card-title">
-                                Análisis de Ventas de Productos
+                                Reportes de productos e inventario
                             </h4>
 
                             <p className="card-text">
@@ -305,6 +164,7 @@ export default function ReporteProductos() {
                             </ul>
 
                         </div>
+                        {cargando && <p>Cargando reportes...</p>}
                         {error && (
                             <div className="alert alert-danger mt-3">
                                 {error}
@@ -312,8 +172,7 @@ export default function ReporteProductos() {
                         )}
 
                         <p className="text-muted small mt-3">
-                            Los nombres de productos provienen de la API.
-                            Las cifras de ventas son datos de demostración.
+                            Los gráficos de stock y categorías utilizan datos reales. Las métricas de ventas están pendientes de la conexión con órdenes.
                         </p>
 
                         <div className="container mt-3">
@@ -323,11 +182,10 @@ export default function ReporteProductos() {
                                     <div className="card">
                                         <div className="card-body">
                                             <h4>
-                                                1. Gráfico de Barras: Ventas de Productos
+                                                1. Gráfico de Barras: Stock disponible
                                             </h4>
                                             <p>
-                                                Este gráfico muestra cuántas veces
-                                                se ha vendido cada producto en el catálogo.
+                                                Unidades disponibles de productos que tienen inventario registrado.
                                             </p>
                                             <canvas ref={graficoBarras}></canvas>
                                         </div>
@@ -341,10 +199,9 @@ export default function ReporteProductos() {
                                                 2. Gráfico de Líneas: Tendencias de Ventas Mensuales
                                             </h4>
                                             <p>
-                                                Este gráfico muestra las tendencias
-                                                de ventas mensuales para el último año.
+                                                Pendiente del microservicio de órdenes.
                                             </p>
-                                            <canvas ref={graficoLineas}></canvas>
+                                            <p className="text-muted">Datos de ventas no disponibles.</p>
                                         </div>
                                     </div>
                                 </div>
@@ -356,8 +213,7 @@ export default function ReporteProductos() {
                                                 3. Gráfico Circular: Distribución de Categorías
                                             </h4>
                                             <p>
-                                                Este gráfico muestra una distribución
-                                                de ejemplo por categorías de productos.
+                                                Cantidad real de productos por categoría.
                                             </p>
                                             <canvas ref={graficoCircular}></canvas>
                                         </div>
@@ -371,10 +227,9 @@ export default function ReporteProductos() {
                                                 4. Gráfico de Radar: Popularidad de Productos
                                             </h4>
                                             <p>
-                                                Este gráfico compara la popularidad
-                                                de varios productos en términos de ventas.
+                                                Pendiente del microservicio de órdenes.
                                             </p>
-                                            <canvas ref={graficoRadar}></canvas>
+                                            <p className="text-muted">Datos de ventas no disponibles.</p>
                                         </div>
                                     </div>
                                 </div>

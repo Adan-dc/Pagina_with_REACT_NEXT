@@ -1,12 +1,13 @@
 "use client";
 
-import Script from "next/script";
+import Chart from "chart.js/auto";
 import { useEffect, useRef, useState } from "react";
 
 type Producto = {
   id: string;
   nombre: string;
   categoria: string;
+  categoriaid: number | null;
   precio: number;
   imagen: string;
   stock: number;
@@ -26,30 +27,33 @@ const colores = [
 
 export default function Reportes() {
   const [productos, setProductos] = useState<Producto[]>([]);
-  const [listo, setListo] = useState(false);
+  const [categoriasRegistradas, setCategoriasRegistradas] = useState<{ id: number; nombre: string }[]>([]);
+  const [error, setError] = useState("");
+  const [cargando, setCargando] = useState(true);
   const donutRef = useRef<HTMLCanvasElement>(null);
   const barRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    fetch("http://localhost:3001/productos")
-      .then((res) => res.json())
-      .then((data) => setProductos(data));
+    fetch("/api/catalogo", { cache: "no-store" })
+      .then(res => { if (!res.ok) throw new Error(); return res.json(); })
+      .then(data => { setProductos(data.productos); setCategoriasRegistradas(data.categorias); })
+      .catch(() => setError("No se pudieron cargar los datos reales."))
+      .finally(() => setCargando(false));
   }, []);
 
   useEffect(() => {
-    if (!listo || productos.length === 0 || !donutRef.current || !barRef.current) return;
+    if (cargando || error || !donutRef.current || !barRef.current) return;
 
-    const categorias = Array.from(new Set(productos.map((p) => p.categoria)));
-    const cantidades = categorias.map(
-      (c) => productos.filter((p) => p.categoria === c).length
-    );
-    const promedios = categorias.map((c) => {
-      const lista = productos.filter((p) => p.categoria === c);
+    const grupos = categoriasRegistradas.map(c => ({ nombre: c.nombre, productos: productos.filter(p => p.categoriaid === c.id) }));
+    const sinCategoria = productos.filter(p => !categoriasRegistradas.some(c => c.id === p.categoriaid));
+    if (sinCategoria.length) grupos.push({ nombre: "Sin categoría", productos: sinCategoria });
+    const categorias = grupos.map(g => g.nombre);
+    const cantidades = grupos.map(g => g.productos.length);
+    const promedios = grupos.map(({productos: lista}) => {
       const suma = lista.reduce((total, p) => total + p.precio, 0);
-      return Math.round(suma / lista.length);
+      return lista.length ? Math.round(suma / lista.length) : null;
     });
 
-    const Chart = (window as any).Chart;
     Chart.defaults.color = "#f7f7f7";
 
     const donut = new Chart(donutRef.current, {
@@ -81,7 +85,7 @@ export default function Reportes() {
       donut.destroy();
       barras.destroy();
     };
-  }, [listo, productos]);
+  }, [cargando, error, productos, categoriasRegistradas]);
 
   return (
   <div className="Dashboard">
@@ -135,16 +139,6 @@ export default function Reportes() {
                 </li>
               </ul>
 
-              <hr className="my-3" />
-
-              <ul className="nav flex-column mb-auto">
-                <li className="nav-item mx-2">
-                  <a className="nav-link nav-menu d-flex gap-2" href="/admin/perfil">
-                    <i className="bi bi-person-circle"></i>
-                    Perfil
-                  </a>
-                </li>
-              </ul>
 
               <hr className="my-3" />
 
@@ -156,7 +150,7 @@ export default function Reportes() {
                   </a>
                 </li>
                 <li className="nav-item mt-2 mx-2">
-                  <a className="mx-4 text-center d-flex gap-2 btn btn-danger" href="/inicioSesion">
+                  <a className="mx-4 text-center d-flex gap-2 btn btn-danger" href="/auth/logout">
                     <i className="bi bi-door-closed"></i>
                     Cerrar Sesión
                   </a>
@@ -169,12 +163,11 @@ export default function Reportes() {
         <main className="col-md-9 ms-sm-auto col-lg-10 px-md-4 mb-3">
           <div className="mt-4">
             <div className="ReporteProductos">
-  <Script
-    src="https://cdn.jsdelivr.net/npm/chart.js"
-    onReady={() => setListo(true)}
-  />
+
 
   <h4 className="card-title">Reportes</h4>
+  {error && <p className="text-danger">{error}</p>}
+  {cargando && <p>Cargando reportes...</p>}
   <p className="card-text">
     Explora los reportes del inventario de la botillería: cómo se distribuyen
     los productos y cuánto cuestan en promedio por categoría.
